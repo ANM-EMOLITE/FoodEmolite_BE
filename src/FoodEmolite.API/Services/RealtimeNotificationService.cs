@@ -31,6 +31,12 @@ public class RealtimeNotificationService : IRealtimeNotificationService
         await SendToPublicStoreGroupAsync(notification.StoreRefCode, "PromotionStatusChanged", notification);
     }
 
+    public async Task NotifyOrderLinkStatusChangedAsync(OrderLinkStatusChangedDto notification)
+    {
+        await SendToStoreGroupAsync(notification.StoreRefCode, "OrderLinkStatusChanged", notification);
+        await SendToPublicStoreGroupAsync(notification.StoreRefCode, "OrderLinkStatusChanged", notification);
+    }
+
     public Task SendToStoreGroupAsync(string storeRefCode, string eventName, object payload)
     {
         if (string.IsNullOrWhiteSpace(storeRefCode))

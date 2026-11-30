@@ -10,5 +10,7 @@ public interface IRealtimeNotificationService
 
     Task NotifyPromotionStatusChangedAsync(PromotionStatusChangedDto notification);
 
+    Task NotifyOrderLinkStatusChangedAsync(OrderLinkStatusChangedDto notification);
+
     Task SendToStoreGroupAsync(string storeRefCode, string eventName, object payload);
 }

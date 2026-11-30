@@ -28,6 +28,7 @@ public class OrderService : IOrderService
     private readonly ICloudinaryService _cloudinaryService;
     private readonly IStoreNotificationService _storeNotificationService;
     private readonly IInventoryService _inventoryService;
+    private readonly IOrderLinkService _orderLinkService;
 
     public OrderService(
         IUnitOfWork unitOfWork,
@@ -37,7 +38,8 @@ public class OrderService : IOrderService
         IActivityLogService activityLogService,
         ICloudinaryService cloudinaryService,
         IStoreNotificationService storeNotificationService,
-        IInventoryService inventoryService)
+        IInventoryService inventoryService,
+        IOrderLinkService orderLinkService)
     {
         _unitOfWork = unitOfWork;
         _httpContextAccessor = httpContextAccessor;
@@ -47,6 +49,7 @@ public class OrderService : IOrderService
         _cloudinaryService = cloudinaryService;
         _storeNotificationService = storeNotificationService;
         _inventoryService = inventoryService;
+        _orderLinkService = orderLinkService;
     }
 
     private string? BuildFoodThumbnailUrl(string? thumbnailRefCode) => !string.IsNullOrWhiteSpace(thumbnailRefCode) ? _cloudinaryService.BuildImageUrl(thumbnailRefCode) : null;
@@ -76,6 +79,11 @@ public class OrderService : IOrderService
 
         if (store is null)
             return BaseResponse<CreateOrderResponseDto>.Fail("Store not found");
+
+        var (orderLinkId, orderLinkError) = await _orderLinkService.ValidateForOrderAsync(request.OrderLinkCode, store.RefCode!);
+
+        if (orderLinkError != null)
+            return BaseResponse<CreateOrderResponseDto>.Fail(orderLinkError);
 
         // Chủ cửa hàng tự tạo đơn (bán tại quầy / POS): đơn đứng tên chủ cửa hàng, log ghi là chủ cửa hàng tạo đơn.
         var isStoreOwner = store.OwnerAccountId == currentUserId;
@@ -202,6 +210,7 @@ public class OrderService : IOrderService
             RefCode = refCode,
             CustomerAccountId = currentUserId,
             StoreRefCode = request.StoreRefCode,
+            OrderLinkId = orderLinkId,
             TotalAmount = totalAmount,
             OrderStatus = OrderStatus.Pending,
             PaymentStatus = totalAmount <= 0 && !isPayLater ? PaymentStatus.Paid : PaymentStatus.Unpaid,
@@ -330,6 +339,11 @@ public class OrderService : IOrderService
 
         if (store is null)
             return BaseResponse<CreateOrderResponseDto>.Fail("Store not found");
+
+        var (orderLinkId, orderLinkError) = await _orderLinkService.ValidateForOrderAsync(request.OrderLinkCode, store.RefCode!);
+
+        if (orderLinkError != null)
+            return BaseResponse<CreateOrderResponseDto>.Fail(orderLinkError);
 
         // Khách vãng lai luôn là đơn giao hàng — bắt buộc có địa chỉ.
         var (deliveryAddress, addressError) = ResolveDeliveryAddress(request);
@@ -483,6 +497,7 @@ public class OrderService : IOrderService
             CustomerAccountId = null,
             CustomerId = customer.Id,
             StoreRefCode = request.StoreRefCode,
+            OrderLinkId = orderLinkId,
             TotalAmount = totalAmount,
             OrderStatus = OrderStatus.Pending,
             PaymentStatus = totalAmount <= 0 && !isPayLater ? PaymentStatus.Paid : PaymentStatus.Unpaid,

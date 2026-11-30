@@ -4,6 +4,9 @@
     {
         public string StoreRefCode { get; set; }
 
+        // Mã link đặt món (store_order_links.code) nếu khách vào từ link — link phải còn hoạt động mới đặt được.
+        public string? OrderLinkCode { get; set; }
+
         public string? Note { get; set; }
 
         public List<CreateOrderItemRequestDto> Items { get; set; } = new();

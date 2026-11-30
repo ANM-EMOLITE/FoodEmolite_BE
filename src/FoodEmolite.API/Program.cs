@@ -49,6 +49,7 @@ builder.Services.AddCloudinaryConfiguration(builder.Configuration);
 builder.Services.AddSignalR();
 builder.Services.AddScoped<IRealtimeNotificationService, RealtimeNotificationService>();
 builder.Services.AddHostedService<PromotionStatusScheduler>();
+builder.Services.AddHostedService<OrderLinkExpiryScheduler>();
 
 builder.Services
     .AddAuthentication(JwtBearerDefaults.AuthenticationScheme)

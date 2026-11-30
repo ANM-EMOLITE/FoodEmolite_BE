@@ -20,6 +20,10 @@ public class Order : BaseEntity
     [Column("store_ref_code")]
     public string StoreRefCode { get; set; }
 
+    /// <summary>Link đặt món (store_order_links) khách dùng để đặt đơn này, null nếu đặt từ danh sách cửa hàng / POS.</summary>
+    [Column("order_link_id")]
+    public long? OrderLinkId { get; set; }
+
     [Column("total_amount")]
     public decimal TotalAmount { get; set; }
 
