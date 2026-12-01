@@ -137,6 +137,14 @@ public class OrderController : BaseApiController
     }
 
     [AgentValidation]
+    [HttpGet("{id}/cancel-impact")]
+    public async Task<IActionResult> GetCancelImpact(long id)
+    {
+        var result = await _orderService.GetCancelImpactAsync(id, CurrentUserId!.Value);
+        return Ok(result);
+    }
+
+    [AgentValidation]
     [HttpPut("{id}/cancel")]
     public async Task<IActionResult> CancelOrders(long id)
     {

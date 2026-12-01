@@ -28,6 +28,8 @@ public interface IOrderService
 
     Task<BaseResponse<string>> CancelAsync(long id, long currentUserId, string refCode);
 
+    Task<BaseResponse<CancelOrderImpactDto>> GetCancelImpactAsync(long id, long currentUserId);
+
     Task<BaseTableResponse<OrderResponseDto>> GetGuestOrdersAsync(string deviceId, int page, int pageSize);
 
     Task<BaseResponse<string>> CancelByCustomerAsync(long id, long currentUserId);

@@ -1338,11 +1338,26 @@ public class OrderService : IOrderService
         if (order.OrderStatus == OrderStatus.Completed)
             return BaseResponse<string>.Fail("Cannot cancel a completed order");
 
-        // Đơn đã thanh toán không được huỷ (hệ thống không xử lý hoàn tiền).
-        if (order.PaymentStatus == PaymentStatus.Paid)
-            return BaseResponse<string>.Fail("Cannot cancel a paid order");
-
         var oldStatus = order.OrderStatus;
+
+        // Đơn đã thanh toán vẫn huỷ được: chuyển về chưa thanh toán để rời khỏi doanh thu/lợi nhuận; hoàn tiền cho khách do đại lý tự xử lý.
+        var wasPaid = order.PaymentStatus == PaymentStatus.Paid;
+
+        if (wasPaid)
+        {
+            order.PaymentStatus = PaymentStatus.Unpaid;
+
+            await repoOrderHistory.AddAsync(new OrderHistory
+            {
+                RefCode = refCode,
+                OrderId = order.Id,
+                OldStatus = EnumCode.ToCode(PaymentStatus.Paid),
+                NewStatus = EnumCode.ToCode(PaymentStatus.Unpaid),
+                ChangedNote = "Huỷ đơn đã thanh toán",
+                CreatedAt = DateTimeHelper.VnNow,
+                CreatedBy = currentUserId
+            });
+        }
 
         order.OrderStatus = OrderStatus.Cancelled;
         order.UpdatedAt = DateTimeHelper.VnNow;
@@ -1374,10 +1389,80 @@ public class OrderService : IOrderService
             currentUserId,
             cancellerName,
             "CANCEL_ORDER",
-            $"Huỷ đơn hàng \"{order.OrderCode}\", tổng tiền {order.TotalAmount:N0}đ",
+            wasPaid
+                ? $"Huỷ đơn hàng đã thanh toán \"{order.OrderCode}\", tổng tiền {order.TotalAmount:N0}đ — chuyển về chưa thanh toán"
+                : $"Huỷ đơn hàng \"{order.OrderCode}\", tổng tiền {order.TotalAmount:N0}đ",
             order.StoreRefCode, targetType: "ORDER", targetId: order.Id);
 
-        return BaseResponse<string>.Success("Cancel order successfully");
+        return BaseResponse<string>.Success(wasPaid ? "Đã huỷ đơn và chuyển về chưa thanh toán" : "Cancel order successfully");
+    }
+
+    public async Task<BaseResponse<CancelOrderImpactDto>> GetCancelImpactAsync(long id, long currentUserId)
+    {
+        var store = await _unitOfWork.GetOwnedStoreAsync(currentUserId);
+
+        if (store is null)
+            return BaseResponse<CancelOrderImpactDto>.Fail("Store not found");
+
+        var order = await _unitOfWork.GetRepository<Order>().FirstOrDefaultAsync(x => x.Id == id && x.StoreRefCode == store.RefCode);
+
+        if (order is null)
+            return BaseResponse<CancelOrderImpactDto>.Fail("Order not found");
+
+        var items = await _unitOfWork.GetRepository<OrderItem>()
+            .Query()
+            .AsNoTracking()
+            .Where(x => x.OrderId == order.Id)
+            .Select(x => new { x.StoreFoodId, x.Quantity, x.TotalPrice, x.CostPrice, x.PromotionName })
+            .ToListAsync();
+
+        var bankTransferred = await _unitOfWork.GetRepository<PaymentTransaction>()
+            .Query()
+            .AsNoTracking()
+            .Where(x => x.OrderId == order.Id && x.IsProcessed && !x.IsDeleted)
+            .SumAsync(x => (long?)x.TransferAmount) ?? 0;
+
+        var redeemedPromotionNames = await (
+            from redemption in _unitOfWork.GetRepository<PromotionRedemption>().Query().AsNoTracking()
+            join promotion in _unitOfWork.GetRepository<Promotion>().Query().AsNoTracking()
+                on redemption.PromotionId equals promotion.Id
+            where redemption.OrderId == order.Id
+            select promotion.Name)
+            .ToListAsync();
+
+        string? customerName = null;
+
+        if (order.CustomerAccountId.HasValue)
+        {
+            customerName = await GetCustomerDisplayNameAsync(order.CustomerAccountId.Value);
+        }
+        else if (order.CustomerId.HasValue)
+        {
+            customerName = (await _unitOfWork.GetRepository<Customer>().FirstOrDefaultAsync(x => x.Id == order.CustomerId.Value))?.CustomerName;
+        }
+
+        var cost = items.Sum(x => x.Quantity * x.CostPrice);
+
+        return BaseResponse<CancelOrderImpactDto>.Success(new CancelOrderImpactDto
+        {
+            OrderCode = order.OrderCode,
+            IsPaid = order.PaymentStatus == PaymentStatus.Paid,
+            PaymentMethod = order.PaymentMethod,
+            OrderDate = order.CreatedAt,
+            TotalAmount = order.TotalAmount,
+            CostAmount = cost,
+            ProfitAmount = items.Sum(x => x.TotalPrice) - cost,
+            RestockQuantity = items.Sum(x => x.Quantity),
+            RestockFoodCount = items.Select(x => x.StoreFoodId).Distinct().Count(),
+            BankTransferredAmount = bankTransferred,
+            PromotionNames = items
+                .Where(x => !string.IsNullOrWhiteSpace(x.PromotionName))
+                .Select(x => x.PromotionName!)
+                .Concat(redeemedPromotionNames)
+                .Distinct()
+                .ToList(),
+            CustomerName = customerName
+        });
     }
 
     public async Task<BaseTableResponse<OrderResponseDto>> GetGuestOrdersAsync(string deviceId, int page, int pageSize)
