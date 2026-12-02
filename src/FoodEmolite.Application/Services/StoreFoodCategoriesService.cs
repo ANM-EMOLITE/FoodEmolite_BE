@@ -25,6 +25,9 @@ public class StoreFoodCategoriesService : IStoreFoodCategoriesService
     {
         var repoCategory = _unitOfWork.GetRepository<StoreFoodCategories>();
 
+        if (!await _unitOfWork.IsStoreVisibleAsync(request.StoreRefCode))
+            return BaseResponse<List<StoreFoodCategoryResponseDto>>.Success(new List<StoreFoodCategoryResponseDto>());
+
         var items = await repoCategory
             .Query()
             .AsNoTracking()

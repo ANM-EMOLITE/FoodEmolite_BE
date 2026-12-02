@@ -135,6 +135,9 @@ public class PromotionService : IPromotionService
     {
         var repoPromotion = _unitOfWork.GetRepository<Promotion>();
 
+        if (!await _unitOfWork.IsStoreVisibleAsync(storeRefCode))
+            return BaseResponse<List<PromotionResponseDto>>.Success(new List<PromotionResponseDto>());
+
         var promotions = await repoPromotion
             .Query()
             .AsNoTracking()

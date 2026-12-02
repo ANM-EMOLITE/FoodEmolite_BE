@@ -24,7 +24,7 @@ public class StoreController : BaseApiController
         [FromQuery] int page = 1,
         [FromQuery] int pageSize = 10)
     {
-        var result = await _storeService.GetAllAsync(page, pageSize);
+        var result = await _storeService.GetAllAsync(page, pageSize, isActive: true);
         return Ok(result);
     }
 
@@ -33,6 +33,14 @@ public class StoreController : BaseApiController
     public async Task<IActionResult> UpdateMyPaymentMethods([FromBody] UpdateStorePaymentMethodsRequestDto request)
     {
         var result = await _storeService.UpdateMyPaymentMethodsAsync(CurrentUserId!.Value, request);
+        return Ok(result);
+    }
+
+    // Không gắn AgentValidation: đại lý có cửa hàng bị ẩn vẫn phải gọi được để xin mở lại.
+    [HttpPost("my/reopen-request")]
+    public async Task<IActionResult> RequestReopen([FromBody] StoreReopenRequestDto request)
+    {
+        var result = await _storeService.RequestReopenAsync(CurrentUserId!.Value, request);
         return Ok(result);
     }
 

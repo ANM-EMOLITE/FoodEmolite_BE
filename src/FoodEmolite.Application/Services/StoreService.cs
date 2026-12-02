@@ -6,24 +6,96 @@ using FoodEmolite.Application.Interfaces;
 using FoodEmolite.Domain.Entities;
 using FoodEmolite.Domain.Interfaces;
 using FoodEmolite.Shared.Responses;
+using FoodEmolite.Application.DTOs.Email;
+using FoodEmolite.Application.Templates;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Options;
 
 namespace FoodEmolite.Application.Services;
 
 public class StoreService : IStoreService
 {
+    private const string ReopenRequestAction = "REQUEST_REOPEN_STORE";
+    private static readonly TimeSpan ReopenRequestCooldown = TimeSpan.FromMinutes(30);
+
     private readonly IUnitOfWork _unitOfWork;
     private readonly ICloudinaryService _cloudinaryService;
     private readonly IActivityLogService _activityLogService;
+    private readonly IEmailService _emailService;
+    private readonly AdminNotificationSettingsDto _adminNotification;
 
     public StoreService(
         IUnitOfWork unitOfWork,
         ICloudinaryService cloudinaryService,
-        IActivityLogService activityLogService)
+        IActivityLogService activityLogService,
+        IEmailService emailService,
+        IOptions<AdminNotificationSettingsDto> adminNotification)
     {
         _unitOfWork = unitOfWork;
         _cloudinaryService = cloudinaryService;
         _activityLogService = activityLogService;
+        _emailService = emailService;
+        _adminNotification = adminNotification.Value;
+    }
+
+    public async Task<BaseResponse<string>> RequestReopenAsync(long currentUserId, StoreReopenRequestDto request)
+    {
+        var store = await _unitOfWork.GetOwnedStoreAsync(currentUserId);
+
+        if (store is null)
+            return BaseResponse<string>.Fail("Không tìm thấy cửa hàng");
+
+        if (store.IsActive)
+            return BaseResponse<string>.Fail("Cửa hàng đang hoạt động bình thường");
+
+        var since = DateTimeHelper.VnNow - ReopenRequestCooldown;
+        var lastRequest = await _unitOfWork.GetRepository<ActivityLog>()
+            .Query()
+            .AsNoTracking()
+            .Where(x => x.StoreRefCode == store.RefCode && x.Action == ReopenRequestAction && x.CreatedAt >= since)
+            .OrderByDescending(x => x.CreatedAt)
+            .Select(x => (DateTime?)x.CreatedAt)
+            .FirstOrDefaultAsync();
+
+        if (lastRequest.HasValue)
+        {
+            var waitMinutes = (int)Math.Ceiling((lastRequest.Value + ReopenRequestCooldown - DateTimeHelper.VnNow).TotalMinutes);
+            return BaseResponse<string>.Fail($"Bạn vừa gửi yêu cầu, vui lòng chờ {waitMinutes} phút nữa");
+        }
+
+        var account = await _unitOfWork.GetRepository<Account>().FirstOrDefaultAsync(x => x.Id == currentUserId);
+        var profile = await _unitOfWork.GetRepository<AccountProfile>().FirstOrDefaultAsync(x => x.AccountId == currentUserId);
+        var ownerName = !string.IsNullOrWhiteSpace(profile?.FullName) ? profile.FullName : account?.Username ?? "Đại lý";
+        var message = request.Message?.Trim();
+
+        var portal = _adminNotification.AdminPortalUrl.TrimEnd('/');
+        var adminUrl = $"{portal}/food/stores?keyword={Uri.EscapeDataString(store.StoreName)}";
+
+        var html = StoreReopenEmailTemplate.Build(
+            storeName: store.StoreName,
+            storeRefCode: store.RefCode ?? string.Empty,
+            storePhone: store.PhoneNumber,
+            storeAddress: store.Address,
+            ownerName: ownerName,
+            ownerEmail: account?.Email,
+            message: message,
+            requestedAt: DateTimeHelper.VnNow,
+            adminUrl: adminUrl);
+
+        try
+        {
+            await _emailService.SendEmailAsync(_adminNotification.Emails, $"[FoodEmolite] Yêu cầu mở lại cửa hàng \"{store.StoreName}\"", html);
+        }
+        catch
+        {
+            return BaseResponse<string>.Fail("Không gửi được yêu cầu, vui lòng thử lại sau");
+        }
+
+        await _activityLogService.LogAgentActionAsync(currentUserId, null, ReopenRequestAction,
+            $"Gửi yêu cầu mở lại cửa hàng \"{store.StoreName}\"{(string.IsNullOrEmpty(message) ? "" : $": {message}")}",
+            store.RefCode, targetType: "STORE", targetId: store.Id);
+
+        return BaseResponse<string>.Success("Đã gửi yêu cầu tới quản trị viên");
     }
 
     public async Task<BaseResponse<string>> CreateAsync(long currentUserId, CreateStoreRequestDto request)

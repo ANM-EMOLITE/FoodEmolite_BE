@@ -574,6 +574,16 @@ public class StoreFoodService : IStoreFoodService
             x.OwnerAccountId == currentUserId &&
             !x.IsDeleted);
 
+        // Cửa hàng bị admin ẩn: khách không xem được món (kể cả vào bằng link), chỉ chủ cửa hàng còn thấy.
+        if (!isOwner && !await _unitOfWork.IsStoreVisibleAsync(requestedStoreRefCode))
+            return new BaseTableResponse<StoreFoodResponseDto>
+            {
+                Items = new List<StoreFoodResponseDto>(),
+                Page = 1,
+                PageSize = request.PageSize,
+                TotalRecords = 0
+            };
+
         var repoStoreFood = _unitOfWork.GetRepository<StoreFood>();
         var repoOptionGroup = _unitOfWork.GetRepository<StoreFoodOptionGroup>();
         var repoOption = _unitOfWork.GetRepository<StoreFoodOption>();

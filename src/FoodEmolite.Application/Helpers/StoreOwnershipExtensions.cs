@@ -10,6 +10,13 @@ public static class StoreOwnershipExtensions
             x.OwnerAccountId == accountId &&
             !x.IsDeleted);
 
+    /// <summary>Cửa hàng còn hiển thị cho khách: chưa xoá và không bị admin ẩn.</summary>
+    public static Task<bool> IsStoreVisibleAsync(this IUnitOfWork unitOfWork, string? storeRefCode)
+        => unitOfWork.GetRepository<Store>().AnyAsync(x =>
+            x.RefCode == storeRefCode &&
+            x.IsActive &&
+            !x.IsDeleted);
+
     public static async Task<Store?> GetOwnedStoreByRefCodeAsync(this IUnitOfWork unitOfWork, string? accountRefCode)
     {
         if (string.IsNullOrWhiteSpace(accountRefCode))

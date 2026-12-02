@@ -31,4 +31,7 @@ public interface IStoreService
     Task<BaseResponse<StoreResponseDto>> GetByRefCodeAsync(string refCode);
 
     Task<BaseResponse<string>> UpdateMyPaymentMethodsAsync(long currentUserId, UpdateStorePaymentMethodsRequestDto request);
+
+    /// <summary>Đại lý có cửa hàng bị ẩn gửi yêu cầu mở lại — gửi mail cho admin, giới hạn 1 lần / 30 phút.</summary>
+    Task<BaseResponse<string>> RequestReopenAsync(long currentUserId, StoreReopenRequestDto request);
 }

@@ -46,6 +46,10 @@ public class AdminController : ControllerBase
     public async Task<IActionResult> RejectStore(long id)
         => Ok(await _adminService.SetStoreApprovalAsync(id, false));
 
+    [HttpPut("stores/{id}/visibility")]
+    public async Task<IActionResult> SetStoreVisibility(long id, [FromQuery] bool isVisible)
+        => Ok(await _adminService.SetStoreVisibilityAsync(id, isVisible));
+
     [HttpDelete("stores/{id}")]
     public async Task<IActionResult> DeleteStore(long id)
     {

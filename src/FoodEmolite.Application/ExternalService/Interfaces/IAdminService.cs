@@ -21,6 +21,8 @@ public interface IAdminService
 
     Task<BaseResponse<string>> SetStoreApprovalAsync(long id, bool isApproved);
 
+    Task<BaseResponse<string>> SetStoreVisibilityAsync(long id, bool isVisible);
+
     Task<BaseResponse<string>> DeleteStoreAsync(long id);
 
     Task<BaseTableResponse<StoreResponseDto>> SearchStoresAsync(BaseSearchRequest<AdminStoreSearchRequest> request);

@@ -1,5 +1,6 @@
 ﻿using FoodEmolite.API.Hubs;
 using FoodEmolite.API.Services;
+using FoodEmolite.Application.DTOs.Email;
 using FoodEmolite.Application.Interfaces;
 using FoodEmolite.Domain.Interfaces;
 using FoodEmolite.Infrastructure.Extensions;
@@ -45,6 +46,8 @@ builder.Services.AddDbContext<AppDbContext>(options =>
 
 builder.Services.AddAutoServices(Assembly.Load("FoodEmolite.Application"));
 builder.Services.AddCloudinaryConfiguration(builder.Configuration);
+builder.Services.Configure<EmailSettingsDto>(builder.Configuration.GetSection("EmailSettings"));
+builder.Services.Configure<AdminNotificationSettingsDto>(builder.Configuration.GetSection("AdminNotification"));
 
 builder.Services.AddSignalR();
 builder.Services.AddScoped<IRealtimeNotificationService, RealtimeNotificationService>();

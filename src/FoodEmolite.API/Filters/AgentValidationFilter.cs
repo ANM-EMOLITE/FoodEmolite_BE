@@ -22,6 +22,7 @@ public static class AgentValidationCode
     public const string TokenExpired = "TOKEN_EXPIRED";
     public const string StoreNotFound = "STORE_NOT_FOUND";
     public const string StoreNotApproved = "STORE_NOT_APPROVED";
+    public const string StoreHidden = "STORE_HIDDEN";
 }
 
 public class AgentValidationFilter : IAsyncActionFilter
@@ -80,7 +81,7 @@ public class AgentValidationFilter : IAsyncActionFilter
 
         var store = await queryStore
             .Where(x => x.OwnerAccountId == accountId && !x.IsDeleted)
-            .Select(x => new { x.IsApproved })
+            .Select(x => new { x.IsApproved, x.IsActive })
             .FirstOrDefaultAsync();
 
         if (store is null)
@@ -88,6 +89,9 @@ public class AgentValidationFilter : IAsyncActionFilter
 
         if (!store.IsApproved)
             return (StatusCodes.Status403Forbidden, AgentValidationCode.StoreNotApproved, "Cửa hàng của bạn chưa được duyệt");
+
+        if (!store.IsActive)
+            return (StatusCodes.Status403Forbidden, AgentValidationCode.StoreHidden, "Cửa hàng của bạn đang bị tạm ẩn");
 
         return null;
     }

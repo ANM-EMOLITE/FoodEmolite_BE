@@ -164,6 +164,33 @@ public class AdminService : IAdminService
         return BaseResponse<string>.Success(isApproved ? "Đã duyệt cửa hàng" : "Đã từ chối cửa hàng");
     }
 
+    public async Task<BaseResponse<string>> SetStoreVisibilityAsync(long id, bool isVisible)
+    {
+        long currentUserId = 0;
+
+        var repoStore = _unitOfWork.GetRepository<Store>();
+
+        var store = await repoStore.FirstOrDefaultAsync(x => x.Id == id && !x.IsDeleted);
+
+        if (store is null)
+            return BaseResponse<string>.Fail("Store not found");
+
+        if (store.IsActive == isVisible)
+            return BaseResponse<string>.Fail(isVisible ? "Cửa hàng đang hiển thị" : "Cửa hàng đang bị ẩn");
+
+        store.IsActive = isVisible;
+        store.UpdatedAt = DateTimeHelper.VnNow;
+        store.UpdatedBy = currentUserId;
+
+        repoStore.Update(store);
+        await _unitOfWork.SaveChangesAsync();
+
+        await _activityLogService.LogAgentActionAsync(currentUserId, null, isVisible ? "SHOW_STORE" : "HIDE_STORE",
+            $"{(isVisible ? "Hiển thị lại" : "Ẩn")} cửa hàng \"{store.StoreName}\"", store.RefCode, targetType: "STORE", targetId: store.Id);
+
+        return BaseResponse<string>.Success(isVisible ? "Đã hiển thị cửa hàng" : "Đã ẩn cửa hàng");
+    }
+
     public async Task<BaseResponse<string>> DeleteStoreAsync(long id)
     {
         long currentUserId = 0;
