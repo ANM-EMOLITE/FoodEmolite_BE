@@ -8,6 +8,11 @@ public class EmailSettingsDto
     public string SenderEmail { get; set; } = string.Empty;
     public string SenderName { get; set; } = string.Empty;
     public string AppPassword { get; set; } = string.Empty;
+
+    /// <summary>Có key thì gửi qua Brevo API (HTTPS) — dùng trên Render vì gói Free chặn cổng SMTP. Trống thì gửi SMTP.</summary>
+    public string BrevoApiKey { get; set; } = string.Empty;
+
+    public int TimeoutSeconds { get; set; } = 15;
 }
 
 /// <summary>Người nhận thông báo phía admin (tài khoản admin nằm bên MusicEmolite nên cấu hình email ở đây).</summary>

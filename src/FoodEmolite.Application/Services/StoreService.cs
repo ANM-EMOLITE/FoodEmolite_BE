@@ -1,5 +1,6 @@
 using FoodEmolite.Shared.Common;
 using FoodEmolite.Application.DTOs.Store;
+using FoodEmolite.Application.ExternalService;
 using FoodEmolite.Application.ExternalService.Interfaces;
 using FoodEmolite.Application.Helpers;
 using FoodEmolite.Application.Interfaces;
@@ -9,6 +10,7 @@ using FoodEmolite.Shared.Responses;
 using FoodEmolite.Application.DTOs.Email;
 using FoodEmolite.Application.Templates;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
 namespace FoodEmolite.Application.Services;
@@ -23,19 +25,22 @@ public class StoreService : IStoreService
     private readonly IActivityLogService _activityLogService;
     private readonly IEmailService _emailService;
     private readonly AdminNotificationSettingsDto _adminNotification;
+    private readonly ILogger<StoreService> _logger;
 
     public StoreService(
         IUnitOfWork unitOfWork,
         ICloudinaryService cloudinaryService,
         IActivityLogService activityLogService,
         IEmailService emailService,
-        IOptions<AdminNotificationSettingsDto> adminNotification)
+        IOptions<AdminNotificationSettingsDto> adminNotification,
+        ILogger<StoreService> logger)
     {
         _unitOfWork = unitOfWork;
         _cloudinaryService = cloudinaryService;
         _activityLogService = activityLogService;
         _emailService = emailService;
         _adminNotification = adminNotification.Value;
+        _logger = logger;
     }
 
     public async Task<BaseResponse<string>> RequestReopenAsync(long currentUserId, StoreReopenRequestDto request)
@@ -86,8 +91,15 @@ public class StoreService : IStoreService
         {
             await _emailService.SendEmailAsync(_adminNotification.Emails, $"[FoodEmolite] Yêu cầu mở lại cửa hàng \"{store.StoreName}\"", html);
         }
-        catch
+        catch (EmailConfigurationException ex)
         {
+            _logger.LogError("Không gửi được mail yêu cầu mở lại cửa hàng {StoreRefCode}: thiếu cấu hình — {Reason}", store.RefCode, ex.Message);
+            return BaseResponse<string>.Fail("Hệ thống chưa cấu hình gửi mail, vui lòng liên hệ quản trị viên");
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Gửi mail yêu cầu mở lại cửa hàng {StoreRefCode} tới {Recipients} thất bại",
+                store.RefCode, string.Join(", ", _adminNotification.Emails));
             return BaseResponse<string>.Fail("Không gửi được yêu cầu, vui lòng thử lại sau");
         }
 
