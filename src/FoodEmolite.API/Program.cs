@@ -54,6 +54,7 @@ builder.Services.AddSignalR();
 builder.Services.AddScoped<IRealtimeNotificationService, RealtimeNotificationService>();
 builder.Services.AddHostedService<PromotionStatusScheduler>();
 builder.Services.AddHostedService<OrderLinkExpiryScheduler>();
+builder.Services.AddHostedService<OrderDebtScheduler>();
 
 builder.Services
     .AddAuthentication(JwtBearerDefaults.AuthenticationScheme)

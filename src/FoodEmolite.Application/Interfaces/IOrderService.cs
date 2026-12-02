@@ -24,7 +24,7 @@ public interface IOrderService
 
     Task<BaseResponse<string>> UpdatePayLaterPriceAsync(long id, long currentUserId, UpdatePayLaterPriceRequestDto request);
 
-    Task<BaseResponse<string>> CancelAsync(long id, long currentUserId, string refCode);
+    Task<BaseResponse<string>> CancelAsync(long id, long currentUserId, string refCode, bool refundToWallet);
 
     Task<BaseResponse<CancelOrderImpactDto>> GetCancelImpactAsync(long id, long currentUserId);
 

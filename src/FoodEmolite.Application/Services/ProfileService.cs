@@ -198,7 +198,7 @@ public class ProfileService : IProfileService
             return BaseResponse<StorePaymentInfoResponseDto>.Fail("Bank account not found");
 
         var accountName = Uri.EscapeDataString(bankAccount.AccountHolderName ?? "");
-        var addInfo = Uri.EscapeDataString($"ORDER_{order.OrderCode}");
+        var addInfo = Uri.EscapeDataString(order.OrderCode);
         var amount = Math.Round(order.TotalAmount, 0);
 
         var vietQrUrl =

@@ -20,6 +20,28 @@ public class NotificationHub : Hub
 
     public static string PublicStoreGroupName(string storeRefCode) => $"store-public:{storeRefCode}";
 
+    public static string CustomerAccountGroupName(long accountId) => $"customer-account:{accountId}";
+
+    public static string GuestDeviceGroupName(string deviceId) => $"customer-device:{deviceId}";
+
+    /// <summary>
+    /// Khách nhận cập nhật trạng thái đơn của chính mình: đã đăng nhập thì theo tài khoản trong JWT,
+    /// khách vãng lai theo guest token của thiết bị.
+    /// </summary>
+    public async Task JoinCustomerGroup(string? deviceId)
+    {
+        var userIdValue = Context.User?.FindFirstValue(ClaimTypes.NameIdentifier);
+
+        if (!string.IsNullOrEmpty(userIdValue) && long.TryParse(userIdValue, out var userId))
+        {
+            await Groups.AddToGroupAsync(Context.ConnectionId, CustomerAccountGroupName(userId));
+            return;
+        }
+
+        if (!string.IsNullOrWhiteSpace(deviceId))
+            await Groups.AddToGroupAsync(Context.ConnectionId, GuestDeviceGroupName(deviceId));
+    }
+
     /// <summary>
     /// Group riêng cho đại lý (chủ store) — nhận cả sự kiện đơn hàng mới lẫn giá/tồn kho.
     /// Yêu cầu JWT hợp lệ và phải là chủ sở hữu store.

@@ -17,7 +17,7 @@ namespace FoodEmolite.Application.Services;
 
 public class OrderService : IOrderService
 {
-    private static readonly string[] AllowedPaymentMethods = { "CASH", "BANK_TRANSFER" };
+    private static readonly string[] AllowedPaymentMethods = { "CASH", "BANK_TRANSFER", "WALLET" };
 
     private readonly IUnitOfWork _unitOfWork;
     private static readonly HttpClient _httpClient = new HttpClient();
@@ -29,6 +29,8 @@ public class OrderService : IOrderService
     private readonly IStoreNotificationService _storeNotificationService;
     private readonly IInventoryService _inventoryService;
     private readonly IOrderLinkService _orderLinkService;
+    private readonly IWalletService _walletService;
+    private readonly IStoreFinanceService _storeFinanceService;
 
     public OrderService(
         IUnitOfWork unitOfWork,
@@ -39,8 +41,12 @@ public class OrderService : IOrderService
         ICloudinaryService cloudinaryService,
         IStoreNotificationService storeNotificationService,
         IInventoryService inventoryService,
-        IOrderLinkService orderLinkService)
+        IOrderLinkService orderLinkService,
+        IWalletService walletService,
+        IStoreFinanceService storeFinanceService)
     {
+        _walletService = walletService;
+        _storeFinanceService = storeFinanceService;
         _unitOfWork = unitOfWork;
         _httpContextAccessor = httpContextAccessor;
         _realtimeNotificationService = realtimeNotificationService;
@@ -189,6 +195,18 @@ public class OrderService : IOrderService
                 return BaseResponse<CreateOrderResponseDto>.Fail($"Món quà tặng \"{giftFood.FoodName}\" không đủ số lượng");
         }
 
+        var payByWallet = !isPayLater && request.PaymentMethod == "WALLET";
+
+        if (payByWallet && isStoreOwner)
+            return BaseResponse<CreateOrderResponseDto>.Fail("Đơn tại quầy không hỗ trợ thanh toán bằng ví");
+
+        var (walletTransactionId, walletError) = payByWallet
+            ? await DebitWalletForOrderAsync(currentUserId, null, totalAmount)
+            : (null, null);
+
+        if (walletError != null)
+            return BaseResponse<CreateOrderResponseDto>.Fail(walletError);
+
         foreach (var food in foods)
         {
             food.Quantity -= requiredQuantities[food.Id];
@@ -212,7 +230,7 @@ public class OrderService : IOrderService
             StoreRefCode = request.StoreRefCode,
             OrderLinkId = orderLinkId,
             TotalAmount = totalAmount,
-            OrderStatus = totalAmount <= 0 && !isPayLater ? OrderStatus.Paid : OrderStatus.Unpaid,
+            OrderStatus = (totalAmount <= 0 && !isPayLater) || payByWallet ? OrderStatus.Paid : OrderStatus.Unpaid,
             PaymentMethod = isPayLater ? "CASH" : request.PaymentMethod,
             Note = request.Note,
             OrderSource = isStoreOwner ? OrderSource.Pos : OrderSource.WebUser,
@@ -225,6 +243,7 @@ public class OrderService : IOrderService
 
         await repoOrder.AddAsync(order);
         await _unitOfWork.SaveChangesAsync();
+        await AttachWalletTransactionAsync(walletTransactionId, order);
 
         foreach (var item in request.Items)
         {
@@ -450,6 +469,15 @@ public class OrderService : IOrderService
                 return BaseResponse<CreateOrderResponseDto>.Fail($"Món quà tặng \"{giftFood.FoodName}\" không đủ số lượng");
         }
 
+        var payByWallet = !isPayLater && request.PaymentMethod == "WALLET";
+
+        var (walletTransactionId, walletError) = payByWallet
+            ? await DebitWalletForOrderAsync(null, customer?.Id, totalAmount)
+            : (null, null);
+
+        if (walletError != null)
+            return BaseResponse<CreateOrderResponseDto>.Fail(walletError);
+
         foreach (var food in foods)
         {
             food.Quantity -= requiredQuantities[food.Id];
@@ -498,7 +526,7 @@ public class OrderService : IOrderService
             StoreRefCode = request.StoreRefCode,
             OrderLinkId = orderLinkId,
             TotalAmount = totalAmount,
-            OrderStatus = totalAmount <= 0 && !isPayLater ? OrderStatus.Paid : OrderStatus.Unpaid,
+            OrderStatus = (totalAmount <= 0 && !isPayLater) || payByWallet ? OrderStatus.Paid : OrderStatus.Unpaid,
             PaymentMethod = isPayLater ? "CASH" : request.PaymentMethod,
             Note = request.Note,
             OrderSource = OrderSource.WebGuest,
@@ -511,6 +539,7 @@ public class OrderService : IOrderService
 
         await repoOrder.AddAsync(order);
         await _unitOfWork.SaveChangesAsync();
+        await AttachWalletTransactionAsync(walletTransactionId, order);
 
         foreach (var item in request.Items)
         {
@@ -1134,6 +1163,9 @@ public class OrderService : IOrderService
         if (order.OrderStatus == request.NewStatus)
             return BaseResponse<string>.Fail("Payment status is already updated");
 
+        if (order.PaymentMethod == "WALLET" && request.NewStatus == OrderStatus.Unpaid)
+            return BaseResponse<string>.Fail("Đơn trả bằng ví không thể chuyển về chưa thanh toán");
+
         var oldStatus = order.OrderStatus;
 
         order.OrderStatus = request.NewStatus;
@@ -1155,6 +1187,8 @@ public class OrderService : IOrderService
 
         await _unitOfWork.SaveChangesAsync();
 
+        await NotifyCustomerOrderChangedAsync(order);
+
         if (request.NewStatus == OrderStatus.Paid)
         {
             var confirmerName = await GetCustomerDisplayNameAsync(currentUserId);
@@ -1166,6 +1200,8 @@ public class OrderService : IOrderService
                 "CONFIRM_PAYMENT",
                 $"Xác nhận thanh toán đơn hàng \"{order.OrderCode}\", tổng tiền {order.TotalAmount:N0}đ",
                 order.StoreRefCode, targetType: "ORDER", targetId: order.Id);
+
+            await _storeFinanceService.ResolveCustomerOwesAsync(order, currentUserId);
         }
 
         return BaseResponse<string>.Success("Update payment status successfully");
@@ -1238,6 +1274,7 @@ public class OrderService : IOrderService
         repoOrder.Update(order);
 
         await _unitOfWork.SaveChangesAsync();
+        await NotifyCustomerOrderChangedAsync(order);
 
         var actorDisplayName = await GetCustomerDisplayNameAsync(currentUserId);
 
@@ -1252,7 +1289,7 @@ public class OrderService : IOrderService
         return BaseResponse<string>.Success("Cập nhật giá thành công");
     }
 
-    public async Task<BaseResponse<string>> CancelAsync(long id, long currentUserId, string refCode)
+    public async Task<BaseResponse<string>> CancelAsync(long id, long currentUserId, string refCode, bool refundToWallet)
     {
         var repoOrder = _unitOfWork.GetRepository<Order>();
         var repoOrderHistory = _unitOfWork.GetRepository<OrderHistory>();
@@ -1297,6 +1334,25 @@ public class OrderService : IOrderService
 
         await _unitOfWork.SaveChangesAsync();
 
+        var refundedToWallet = false;
+
+        if (refundToWallet && wasPaid && CanRefundToWallet(order))
+        {
+            var wallet = await _walletService.GetWalletAsync(order.CustomerAccountId, order.CustomerId, true);
+            await _walletService.CreditAsync(wallet!.Id, WalletTransactionType.Refund, order.TotalAmount, order.Id, null, $"Hoàn tiền đơn {order.OrderCode}");
+            await _storeFinanceService.ChangeBalanceAsync(order.StoreRefCode, StoreBalanceTransactionType.WalletRefund, -order.TotalAmount, order.Id, $"Hoàn ví khách đơn {order.OrderCode}", currentUserId);
+            refundedToWallet = true;
+        }
+        else if (wasPaid)
+        {
+            await _storeFinanceService.OpenStoreOwesDebtAsync(order, "Huỷ đơn đã thanh toán, chưa hoàn tiền cho khách");
+        }
+        else
+        {
+            await _storeFinanceService.VoidCustomerOwesAsync(order, currentUserId);
+        }
+
+        await NotifyCustomerOrderChangedAsync(order);
         await BroadcastFoodQuantitiesAsync(order.StoreRefCode, restoredFoods);
 
         var cancellerName = await GetCustomerDisplayNameAsync(currentUserId);
@@ -1307,12 +1363,37 @@ public class OrderService : IOrderService
             cancellerName,
             "CANCEL_ORDER",
             wasPaid
-                ? $"Huỷ đơn hàng đã thanh toán \"{order.OrderCode}\", tổng tiền {order.TotalAmount:N0}đ — chuyển về chưa thanh toán"
+                ? $"Huỷ đơn hàng đã thanh toán \"{order.OrderCode}\", tổng tiền {order.TotalAmount:N0}đ" + (refundedToWallet ? " — đã hoàn tiền vào ví khách" : order.TotalAmount > 0 ? " — ghi nợ \"Tôi phải trả\" cho khách" : "")
                 : $"Huỷ đơn hàng \"{order.OrderCode}\", tổng tiền {order.TotalAmount:N0}đ",
             order.StoreRefCode, targetType: "ORDER", targetId: order.Id);
 
-        return BaseResponse<string>.Success(wasPaid ? "Đã huỷ đơn và chuyển về chưa thanh toán" : "Cancel order successfully");
+        return BaseResponse<string>.Success(
+            refundedToWallet ? "Đã huỷ đơn và hoàn tiền vào ví khách"
+            : wasPaid ? "Đã huỷ đơn, khoản cần trả khách được đưa vào ghi nợ"
+            : "Cancel order successfully");
     }
+
+    private async Task NotifyCustomerOrderChangedAsync(Order order)
+    {
+        if (order.OrderSource == OrderSource.Pos)
+            return;
+
+        var deviceId = order.CustomerAccountId == null && order.CustomerId != null
+            ? await _unitOfWork.GetRepository<Customer>().Query().AsNoTracking()
+                .Where(x => x.Id == order.CustomerId).Select(x => x.DeviceId).FirstOrDefaultAsync()
+            : null;
+
+        await _realtimeNotificationService.NotifyCustomerOrderStatusChangedAsync(order.CustomerAccountId, deviceId, new OrderStatusChangedDto
+        {
+            OrderId = order.Id,
+            OrderCode = order.OrderCode,
+            OrderStatus = order.OrderStatus,
+            TotalAmount = order.TotalAmount
+        });
+    }
+
+    private static bool CanRefundToWallet(Order order)
+        => order.OrderSource != OrderSource.Pos && order.TotalAmount > 0 && (order.CustomerAccountId != null || order.CustomerId != null);
 
     public async Task<BaseResponse<CancelOrderImpactDto>> GetCancelImpactAsync(long id, long currentUserId)
     {
@@ -1332,12 +1413,6 @@ public class OrderService : IOrderService
             .Where(x => x.OrderId == order.Id)
             .Select(x => new { x.StoreFoodId, x.Quantity, x.TotalPrice, x.CostPrice, x.PromotionName })
             .ToListAsync();
-
-        var bankTransferred = await _unitOfWork.GetRepository<PaymentTransaction>()
-            .Query()
-            .AsNoTracking()
-            .Where(x => x.OrderId == order.Id && x.IsProcessed && !x.IsDeleted)
-            .SumAsync(x => (long?)x.TransferAmount) ?? 0;
 
         var redeemedPromotionNames = await (
             from redemption in _unitOfWork.GetRepository<PromotionRedemption>().Query().AsNoTracking()
@@ -1371,14 +1446,15 @@ public class OrderService : IOrderService
             ProfitAmount = items.Sum(x => x.TotalPrice) - cost,
             RestockQuantity = items.Sum(x => x.Quantity),
             RestockFoodCount = items.Select(x => x.StoreFoodId).Distinct().Count(),
-            BankTransferredAmount = bankTransferred,
             PromotionNames = items
                 .Where(x => !string.IsNullOrWhiteSpace(x.PromotionName))
                 .Select(x => x.PromotionName!)
                 .Concat(redeemedPromotionNames)
                 .Distinct()
                 .ToList(),
-            CustomerName = customerName
+            CustomerName = customerName,
+            CanRefundToWallet = order.OrderStatus == OrderStatus.Paid && CanRefundToWallet(order),
+            RefundToWalletDefault = (await _walletService.GetSettingsAsync()).Data?.RefundToWalletByDefault ?? true
         });
     }
 
@@ -1553,6 +1629,7 @@ public class OrderService : IOrderService
 
         await _unitOfWork.SaveChangesAsync();
 
+        await _storeFinanceService.VoidCustomerOwesAsync(order, null);
         await BroadcastFoodQuantitiesAsync(order.StoreRefCode, restoredFoods);
 
         await _activityLogService.LogAsync(
@@ -1568,26 +1645,9 @@ public class OrderService : IOrderService
 
     public async Task<BaseResponse<string>> GetPaymentStatusAsync(string orderCode)
     {
-        var repoOrder = _unitOfWork.GetRepository<Order>();
-        var repoTransaction = _unitOfWork.GetRepository<PaymentTransaction>();
-
-        var order = await repoOrder.FirstOrDefaultAsync(x => x.OrderCode == orderCode);
+        var order = await _unitOfWork.GetRepository<Order>().Query().AsNoTracking().FirstOrDefaultAsync(x => x.OrderCode == orderCode);
 
         if (order is null) return BaseResponse<string>.Fail("Order not found");
-
-        if (order.OrderStatus == OrderStatus.Unpaid)
-        {
-            var paidTransaction = await repoTransaction.FirstOrDefaultAsync(x =>
-                x.OrderId == order.Id &&
-                x.IsProcessed &&
-                !x.IsDeleted);
-
-            if (paidTransaction != null)
-            {
-                order.OrderStatus = OrderStatus.Paid;
-                await _unitOfWork.SaveChangesAsync();
-            }
-        }
 
         // UNPAID | PAID | CANCELLED | REFUNDED — CANCELLED để FE ngừng chờ/đóng popup QR.
         return BaseResponse<string>.Success(EnumCode.ToCode(order.OrderStatus));
@@ -2272,6 +2332,32 @@ public class OrderService : IOrderService
             .Connection
             .RemoteIpAddress?
             .ToString();
+    }
+
+    private async Task<(long? TransactionId, string? Error)> DebitWalletForOrderAsync(long? accountId, long? customerId, decimal amount)
+    {
+        if (amount <= 0)
+            return (null, null);
+
+        var wallet = await _walletService.GetWalletAsync(accountId, customerId, false);
+        if (wallet == null || wallet.Balance < amount)
+            return (null, "Số dư ví không đủ để thanh toán đơn hàng");
+
+        var transactionId = await _walletService.TryDebitAsync(wallet.Id, amount, null, "Thanh toán đơn hàng");
+        return transactionId == null ? (null, "Số dư ví không đủ để thanh toán đơn hàng") : (transactionId, null);
+    }
+
+    private async Task AttachWalletTransactionAsync(long? transactionId, Order order)
+    {
+        if (transactionId == null)
+            return;
+
+        var note = $"Thanh toán đơn {order.OrderCode}";
+        await _unitOfWork.GetRepository<WalletTransaction>().Query()
+            .Where(x => x.Id == transactionId)
+            .ExecuteUpdateAsync(s => s.SetProperty(x => x.OrderId, order.Id).SetProperty(x => x.Note, note));
+
+        await _storeFinanceService.ChangeBalanceAsync(order.StoreRefCode, StoreBalanceTransactionType.WalletOrder, order.TotalAmount, order.Id, $"Khách trả bằng ví đơn {order.OrderCode}", null);
     }
 
     private static bool IsPaymentMethodAllowed(Store store, string paymentMethod)

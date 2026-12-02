@@ -12,7 +12,8 @@ public class CancelOrderImpactDto
     public decimal ProfitAmount { get; set; }
     public int RestockQuantity { get; set; }
     public int RestockFoodCount { get; set; }
-    public decimal BankTransferredAmount { get; set; }
     public List<string> PromotionNames { get; set; } = new();
     public string? CustomerName { get; set; }
+    public bool CanRefundToWallet { get; set; }
+    public bool RefundToWalletDefault { get; set; }
 }

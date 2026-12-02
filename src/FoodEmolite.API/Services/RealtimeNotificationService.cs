@@ -37,6 +37,17 @@ public class RealtimeNotificationService : IRealtimeNotificationService
         await SendToPublicStoreGroupAsync(notification.StoreRefCode, "OrderLinkStatusChanged", notification);
     }
 
+    public Task NotifyCustomerOrderStatusChangedAsync(long? accountId, string? deviceId, OrderStatusChangedDto notification)
+    {
+        var group = accountId != null
+            ? NotificationHub.CustomerAccountGroupName(accountId.Value)
+            : !string.IsNullOrWhiteSpace(deviceId) ? NotificationHub.GuestDeviceGroupName(deviceId) : null;
+
+        return group == null
+            ? Task.CompletedTask
+            : _hubContext.Clients.Group(group).SendAsync("OrderStatusChanged", notification);
+    }
+
     public Task SendToStoreGroupAsync(string storeRefCode, string eventName, object payload)
     {
         if (string.IsNullOrWhiteSpace(storeRefCode))

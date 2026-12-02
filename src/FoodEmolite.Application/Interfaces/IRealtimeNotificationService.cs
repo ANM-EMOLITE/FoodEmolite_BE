@@ -12,5 +12,8 @@ public interface IRealtimeNotificationService
 
     Task NotifyOrderLinkStatusChangedAsync(OrderLinkStatusChangedDto notification);
 
+    /// <summary>Gửi riêng cho khách của đơn: tài khoản đăng nhập hoặc thiết bị của khách vãng lai.</summary>
+    Task NotifyCustomerOrderStatusChangedAsync(long? accountId, string? deviceId, OrderStatusChangedDto notification);
+
     Task SendToStoreGroupAsync(string storeRefCode, string eventName, object payload);
 }
