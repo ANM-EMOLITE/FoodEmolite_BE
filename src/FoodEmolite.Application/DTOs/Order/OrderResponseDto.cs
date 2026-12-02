@@ -18,8 +18,6 @@ namespace FoodEmolite.Application.DTOs.Order
 
         public OrderStatus OrderStatus { get; set; }
 
-        public PaymentStatus PaymentStatus { get; set; }
-
         public string PaymentMethod { get; set; }
 
         public string? CustomerName { get; set; }

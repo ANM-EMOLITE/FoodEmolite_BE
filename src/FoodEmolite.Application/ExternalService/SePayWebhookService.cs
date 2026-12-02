@@ -56,9 +56,9 @@ public class SePayWebhookService : ISePayWebhookService
         await repoTransaction.AddAsync(transaction);
 
         // Đơn đã huỷ không tự chuyển sang PAID; giao dịch vẫn được lưu (IsProcessed = false) để đại lý đối soát/hoàn tiền.
-        if (order != null && order.OrderStatus != OrderStatus.Cancelled && order.PaymentStatus != PaymentStatus.Paid && order.TotalAmount == request.Amount)
+        if (order != null && order.OrderStatus == OrderStatus.Unpaid && order.TotalAmount == request.Amount)
         {
-            order.PaymentStatus = PaymentStatus.Paid;
+            order.OrderStatus = OrderStatus.Paid;
             transaction.IsProcessed = true;
             transaction.ProcessedAt = now;
         }

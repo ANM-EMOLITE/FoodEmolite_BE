@@ -11,7 +11,7 @@ namespace FoodEmolite.Application.DTOs.Order
     {
         public long OrderId { get; set; }
         public string OrderCode { get; set; }
-        public PaymentStatus PaymentStatus { get; set; }
+        public OrderStatus OrderStatus { get; set; }
         public string PaymentMethod { get; set; }
         public decimal TotalAmount { get; set; }
     }

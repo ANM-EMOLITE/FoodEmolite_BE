@@ -212,8 +212,7 @@ public class OrderService : IOrderService
             StoreRefCode = request.StoreRefCode,
             OrderLinkId = orderLinkId,
             TotalAmount = totalAmount,
-            OrderStatus = OrderStatus.Pending,
-            PaymentStatus = totalAmount <= 0 && !isPayLater ? PaymentStatus.Paid : PaymentStatus.Unpaid,
+            OrderStatus = totalAmount <= 0 && !isPayLater ? OrderStatus.Paid : OrderStatus.Unpaid,
             PaymentMethod = isPayLater ? "CASH" : request.PaymentMethod,
             Note = request.Note,
             OrderSource = isStoreOwner ? OrderSource.Pos : OrderSource.WebUser,
@@ -263,7 +262,7 @@ public class OrderService : IOrderService
             RefCode = refCode,
             OrderId = order.Id,
             OldStatus = null,
-            NewStatus = EnumCode.ToCode(order.OrderStatus),
+            NewStatus = order.OrderStatus,
             ChangedNote = order.Note,
             CreatedAt = DateTimeHelper.VnNow,
             CreatedBy = currentUserId
@@ -304,7 +303,7 @@ public class OrderService : IOrderService
             {
                 OrderId = order.Id,
                 OrderCode = order.OrderCode,
-                PaymentStatus = order.PaymentStatus,
+                OrderStatus = order.OrderStatus,
                 PaymentMethod = order.PaymentMethod,
                 TotalAmount = order.TotalAmount
             });
@@ -499,8 +498,7 @@ public class OrderService : IOrderService
             StoreRefCode = request.StoreRefCode,
             OrderLinkId = orderLinkId,
             TotalAmount = totalAmount,
-            OrderStatus = OrderStatus.Pending,
-            PaymentStatus = totalAmount <= 0 && !isPayLater ? PaymentStatus.Paid : PaymentStatus.Unpaid,
+            OrderStatus = totalAmount <= 0 && !isPayLater ? OrderStatus.Paid : OrderStatus.Unpaid,
             PaymentMethod = isPayLater ? "CASH" : request.PaymentMethod,
             Note = request.Note,
             OrderSource = OrderSource.WebGuest,
@@ -550,7 +548,7 @@ public class OrderService : IOrderService
             RefCode = refCode,
             OrderId = order.Id,
             OldStatus = null,
-            NewStatus = EnumCode.ToCode(order.OrderStatus),
+            NewStatus = order.OrderStatus,
             ChangedNote = order.Note,
             CreatedAt = DateTimeHelper.VnNow,
             CreatedBy = null
@@ -576,7 +574,7 @@ public class OrderService : IOrderService
             {
                 OrderId = order.Id,
                 OrderCode = order.OrderCode,
-                PaymentStatus = order.PaymentStatus,
+                OrderStatus = order.OrderStatus,
                 PaymentMethod = order.PaymentMethod,
                 TotalAmount = order.TotalAmount
             });
@@ -628,7 +626,6 @@ public class OrderService : IOrderService
                  StoreRefCode = order.StoreRefCode,
                  TotalAmount = order.TotalAmount,
                  OrderStatus = order.OrderStatus,
-                 PaymentStatus = order.PaymentStatus,
                  PaymentMethod = order.PaymentMethod,
                  Note = order.Note,
                  CreatedAt = order.CreatedAt,
@@ -744,7 +741,6 @@ public class OrderService : IOrderService
             StoreRefCode = order.StoreRefCode,
             TotalAmount = order.TotalAmount,
             OrderStatus = order.OrderStatus,
-            PaymentStatus = order.PaymentStatus,
             PaymentMethod = order.PaymentMethod,
             Note = order.Note,
             CreatedAt = order.CreatedAt,
@@ -839,7 +835,6 @@ public class OrderService : IOrderService
             StoreRefCode = order.StoreRefCode,
             TotalAmount = order.TotalAmount,
             OrderStatus = order.OrderStatus,
-            PaymentStatus = order.PaymentStatus,
             PaymentMethod = order.PaymentMethod,
             Note = order.Note,
             CreatedAt = order.CreatedAt,
@@ -859,13 +854,9 @@ public class OrderService : IOrderService
 
     private static IQueryable<Order> ApplyStatusFilter(IQueryable<Order> query, string? status)
     {
-        return status switch
-        {
-            "CANCELLED" => query.Where(x => x.OrderStatus == OrderStatus.Cancelled),
-            "PAID" => query.Where(x => x.OrderStatus != OrderStatus.Cancelled && x.PaymentStatus == PaymentStatus.Paid),
-            "UNPAID" => query.Where(x => x.OrderStatus != OrderStatus.Cancelled && x.PaymentStatus == PaymentStatus.Unpaid),
-            _ => query
-        };
+        return EnumCode.TryParse<OrderStatus>(status, out var orderStatus)
+            ? query.Where(x => x.OrderStatus == orderStatus)
+            : query;
     }
 
     /// <summary>
@@ -950,19 +941,9 @@ public class OrderService : IOrderService
 
         query = ApplyStatusFilter(query, search?.Status);
 
-        if (search?.ExcludeCancelled == true && string.IsNullOrWhiteSpace(search.Status) && string.IsNullOrWhiteSpace(search.OrderStatus))
+        if (search?.ExcludeCancelled == true && string.IsNullOrWhiteSpace(search.Status))
         {
-            query = query.Where(x => x.OrderStatus != OrderStatus.Cancelled);
-        }
-
-        if (EnumCode.TryParse<OrderStatus>(search?.OrderStatus, out var orderStatus))
-        {
-            query = query.Where(x => x.OrderStatus == orderStatus);
-        }
-
-        if (EnumCode.TryParse<PaymentStatus>(search?.PaymentStatus, out var paymentStatus))
-        {
-            query = query.Where(x => x.PaymentStatus == paymentStatus);
+            query = query.Where(x => x.OrderStatus != OrderStatus.Cancelled && x.OrderStatus != OrderStatus.Refunded);
         }
 
         if (search?.OrderSource != null)
@@ -1028,7 +1009,6 @@ public class OrderService : IOrderService
                 StoreRefCode = order.StoreRefCode,
                 TotalAmount = order.TotalAmount,
                 OrderStatus = order.OrderStatus,
-                PaymentStatus = order.PaymentStatus,
                 PaymentMethod = order.PaymentMethod,
                 Note = order.Note,
                 CreatedAt = order.CreatedAt,
@@ -1130,51 +1110,6 @@ public class OrderService : IOrderService
         };
     }
 
-    public async Task<BaseResponse<string>> UpdateStatusAsync(long id, long currentUserId, string refCode, UpdateOrderStatusRequestDto request)
-    {
-        var repoOrder = _unitOfWork.GetRepository<Order>();
-        var repoOrderHistory = _unitOfWork.GetRepository<OrderHistory>();
-
-        var store = await _unitOfWork.GetOwnedStoreAsync(currentUserId);
-
-        if (store is null)
-            return BaseResponse<string>.Fail("Store not found");
-
-        var order = await repoOrder.FirstOrDefaultAsync(x => x.Id == id && x.StoreRefCode == store.RefCode);
-
-        if (order is null)
-            return BaseResponse<string>.Fail("Order not found");
-
-        if (request.NewStatus == OrderStatus.Cancelled)
-            return BaseResponse<string>.Fail("Use the cancel endpoint to cancel an order");
-
-        if (order.OrderStatus == OrderStatus.Cancelled)
-            return BaseResponse<string>.Fail("Order is already cancelled");
-
-        var oldStatus = order.OrderStatus;
-
-        order.OrderStatus = request.NewStatus;
-        order.UpdatedAt = DateTimeHelper.VnNow;
-        order.UpdatedBy = currentUserId;
-
-        repoOrder.Update(order);
-
-        await repoOrderHistory.AddAsync(new OrderHistory
-        {
-            RefCode = refCode,
-            OrderId = order.Id,
-            OldStatus = EnumCode.ToCode(oldStatus),
-            NewStatus = EnumCode.ToCode(request.NewStatus),
-            ChangedNote = request.ChangedNote,
-            CreatedAt = DateTimeHelper.VnNow,
-            CreatedBy = currentUserId
-        });
-
-        await _unitOfWork.SaveChangesAsync();
-
-        return BaseResponse<string>.Success("Update order status successfully");
-    }
-
     public async Task<BaseResponse<string>> UpdatePaymentStatusAsync(long id, long currentUserId, string refCode, UpdatePaymentStatusRequestDto request)
     {
         var repoOrder = _unitOfWork.GetRepository<Order>();
@@ -1190,18 +1125,18 @@ public class OrderService : IOrderService
         if (order is null)
             return BaseResponse<string>.Fail("Order not found");
 
-        if (!Enum.IsDefined(request.NewStatus))
+        if (request.NewStatus != OrderStatus.Unpaid && request.NewStatus != OrderStatus.Paid)
             return BaseResponse<string>.Fail("Invalid payment status");
 
-        if (order.OrderStatus == OrderStatus.Cancelled)
+        if (order.OrderStatus == OrderStatus.Cancelled || order.OrderStatus == OrderStatus.Refunded)
             return BaseResponse<string>.Fail("Cannot update payment status of a cancelled order");
 
-        if (order.PaymentStatus == request.NewStatus)
+        if (order.OrderStatus == request.NewStatus)
             return BaseResponse<string>.Fail("Payment status is already updated");
 
-        var oldStatus = order.PaymentStatus;
+        var oldStatus = order.OrderStatus;
 
-        order.PaymentStatus = request.NewStatus;
+        order.OrderStatus = request.NewStatus;
         order.UpdatedAt = DateTimeHelper.VnNow;
         order.UpdatedBy = currentUserId;
 
@@ -1211,8 +1146,8 @@ public class OrderService : IOrderService
         {
             RefCode = refCode,
             OrderId = order.Id,
-            OldStatus = EnumCode.ToCode(oldStatus),
-            NewStatus = EnumCode.ToCode(request.NewStatus),
+            OldStatus = oldStatus,
+            NewStatus = request.NewStatus,
             ChangedNote = request.ChangedNote,
             CreatedAt = DateTimeHelper.VnNow,
             CreatedBy = currentUserId
@@ -1220,7 +1155,7 @@ public class OrderService : IOrderService
 
         await _unitOfWork.SaveChangesAsync();
 
-        if (request.NewStatus == PaymentStatus.Paid)
+        if (request.NewStatus == OrderStatus.Paid)
         {
             var confirmerName = await GetCustomerDisplayNameAsync(currentUserId);
 
@@ -1252,10 +1187,10 @@ public class OrderService : IOrderService
         if (order is null)
             return BaseResponse<string>.Fail("Order not found");
 
-        if (order.OrderStatus == OrderStatus.Cancelled)
+        if (order.OrderStatus == OrderStatus.Cancelled || order.OrderStatus == OrderStatus.Refunded)
             return BaseResponse<string>.Fail("Đơn đã huỷ, không thể cập nhật giá");
 
-        if (order.PaymentStatus == PaymentStatus.Paid)
+        if (order.OrderStatus == OrderStatus.Paid)
             return BaseResponse<string>.Fail("Đơn đã thanh toán, không thể cập nhật giá");
 
         if (request.Items == null || !request.Items.Any())
@@ -1332,34 +1267,16 @@ public class OrderService : IOrderService
         if (order is null)
             return BaseResponse<string>.Fail("Order not found");
 
-        if (order.OrderStatus == OrderStatus.Cancelled)
+        if (order.OrderStatus == OrderStatus.Cancelled || order.OrderStatus == OrderStatus.Refunded)
             return BaseResponse<string>.Fail("Order is already cancelled");
-
-        if (order.OrderStatus == OrderStatus.Completed)
-            return BaseResponse<string>.Fail("Cannot cancel a completed order");
 
         var oldStatus = order.OrderStatus;
 
-        // Đơn đã thanh toán vẫn huỷ được: chuyển về chưa thanh toán để rời khỏi doanh thu/lợi nhuận; hoàn tiền cho khách do đại lý tự xử lý.
-        var wasPaid = order.PaymentStatus == PaymentStatus.Paid;
+        // Đơn đã thanh toán vẫn huỷ được → "Đã hoàn" (rời khỏi doanh thu/lợi nhuận); hoàn tiền cho khách do đại lý tự xử lý.
+        var wasPaid = oldStatus == OrderStatus.Paid;
+        var newStatus = wasPaid ? OrderStatus.Refunded : OrderStatus.Cancelled;
 
-        if (wasPaid)
-        {
-            order.PaymentStatus = PaymentStatus.Unpaid;
-
-            await repoOrderHistory.AddAsync(new OrderHistory
-            {
-                RefCode = refCode,
-                OrderId = order.Id,
-                OldStatus = EnumCode.ToCode(PaymentStatus.Paid),
-                NewStatus = EnumCode.ToCode(PaymentStatus.Unpaid),
-                ChangedNote = "Huỷ đơn đã thanh toán",
-                CreatedAt = DateTimeHelper.VnNow,
-                CreatedBy = currentUserId
-            });
-        }
-
-        order.OrderStatus = OrderStatus.Cancelled;
+        order.OrderStatus = newStatus;
         order.UpdatedAt = DateTimeHelper.VnNow;
         order.UpdatedBy = currentUserId;
 
@@ -1371,9 +1288,9 @@ public class OrderService : IOrderService
         {
             RefCode = refCode,
             OrderId = order.Id,
-            OldStatus = EnumCode.ToCode(oldStatus),
-            NewStatus = EnumCode.ToCode(OrderStatus.Cancelled),
-            ChangedNote = null,
+            OldStatus = oldStatus,
+            NewStatus = newStatus,
+            ChangedNote = wasPaid ? "Huỷ đơn đã thanh toán" : null,
             CreatedAt = DateTimeHelper.VnNow,
             CreatedBy = currentUserId
         });
@@ -1446,7 +1363,7 @@ public class OrderService : IOrderService
         return BaseResponse<CancelOrderImpactDto>.Success(new CancelOrderImpactDto
         {
             OrderCode = order.OrderCode,
-            IsPaid = order.PaymentStatus == PaymentStatus.Paid,
+            IsPaid = order.OrderStatus == OrderStatus.Paid,
             PaymentMethod = order.PaymentMethod,
             OrderDate = order.CreatedAt,
             TotalAmount = order.TotalAmount,
@@ -1505,7 +1422,6 @@ public class OrderService : IOrderService
                  StoreRefCode = order.StoreRefCode,
                  TotalAmount = order.TotalAmount,
                  OrderStatus = order.OrderStatus,
-                 PaymentStatus = order.PaymentStatus,
                  PaymentMethod = order.PaymentMethod,
                  Note = order.Note,
                  CreatedAt = order.CreatedAt,
@@ -1612,13 +1528,10 @@ public class OrderService : IOrderService
         var repoOrder = _unitOfWork.GetRepository<Order>();
         var repoOrderHistory = _unitOfWork.GetRepository<OrderHistory>();
 
-        if (order.OrderStatus == OrderStatus.Cancelled)
+        if (order.OrderStatus == OrderStatus.Cancelled || order.OrderStatus == OrderStatus.Refunded)
             return BaseResponse<string>.Fail("Đơn hàng đã được huỷ trước đó");
 
-        if (order.OrderStatus == OrderStatus.Completed)
-            return BaseResponse<string>.Fail("Đơn hàng đã hoàn thành, không thể huỷ");
-
-        if (order.PaymentStatus == PaymentStatus.Paid)
+        if (order.OrderStatus == OrderStatus.Paid)
             return BaseResponse<string>.Fail("Đơn hàng đã thanh toán, vui lòng liên hệ cửa hàng để huỷ");
 
         var oldStatus = order.OrderStatus;
@@ -1632,8 +1545,8 @@ public class OrderService : IOrderService
         await repoOrderHistory.AddAsync(new OrderHistory
         {
             OrderId = order.Id,
-            OldStatus = EnumCode.ToCode(oldStatus),
-            NewStatus = EnumCode.ToCode(OrderStatus.Cancelled),
+            OldStatus = oldStatus,
+            NewStatus = OrderStatus.Cancelled,
             ChangedNote = "Khách huỷ đơn",
             CreatedAt = DateTimeHelper.VnNow
         });
@@ -1662,7 +1575,7 @@ public class OrderService : IOrderService
 
         if (order is null) return BaseResponse<string>.Fail("Order not found");
 
-        if (order.PaymentStatus != PaymentStatus.Paid)
+        if (order.OrderStatus == OrderStatus.Unpaid)
         {
             var paidTransaction = await repoTransaction.FirstOrDefaultAsync(x =>
                 x.OrderId == order.Id &&
@@ -1671,16 +1584,13 @@ public class OrderService : IOrderService
 
             if (paidTransaction != null)
             {
-                order.PaymentStatus = PaymentStatus.Paid;
+                order.OrderStatus = OrderStatus.Paid;
                 await _unitOfWork.SaveChangesAsync();
             }
         }
 
-        // Đơn đã bị hủy mà chưa thanh toán: trả "CANCELLED" để FE ngừng chờ/đóng popup QR.
-        if (order.PaymentStatus != PaymentStatus.Paid && order.OrderStatus == OrderStatus.Cancelled)
-            return BaseResponse<string>.Success("CANCELLED");
-
-        return BaseResponse<string>.Success(EnumCode.ToCode(order.PaymentStatus));
+        // UNPAID | PAID | CANCELLED | REFUNDED — CANCELLED để FE ngừng chờ/đóng popup QR.
+        return BaseResponse<string>.Success(EnumCode.ToCode(order.OrderStatus));
     }
 
     public async Task<BaseResponse<string?>> CheckPendingOrderAsync(string deviceId)
@@ -1693,9 +1603,8 @@ public class OrderService : IOrderService
             join c in repoCustomer.Query()
                 on o.CustomerId equals c.Id
             where c.DeviceId == deviceId
-                && o.PaymentStatus == PaymentStatus.Unpaid
+                && o.OrderStatus == OrderStatus.Unpaid
                 && o.PaymentMethod == "BANK_TRANSFER"
-                && o.OrderStatus != OrderStatus.Cancelled
                 && !o.IsDelete
             orderby o.CreatedAt descending
             select o

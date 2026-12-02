@@ -29,7 +29,6 @@ public class CustomerRecentOrderDto
     public string OrderCode { get; set; } = string.Empty;
     public decimal TotalAmount { get; set; }
     public OrderStatus OrderStatus { get; set; }
-    public PaymentStatus PaymentStatus { get; set; }
     public OrderType OrderType { get; set; }
     public OrderSource OrderSource { get; set; }
     public string? Note { get; set; }

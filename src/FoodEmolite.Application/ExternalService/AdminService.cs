@@ -671,7 +671,7 @@ public class AdminService : IAdminService
         }
 
         var paidOrderQuery = orderQuery
-            .Where(x => x.PaymentStatus == PaymentStatus.Paid && x.OrderStatus != OrderStatus.Cancelled);
+            .Where(x => x.OrderStatus == OrderStatus.Paid);
 
         var totalAgents = await repoAccount
             .Query()
@@ -1033,16 +1033,6 @@ public class AdminService : IAdminService
 
         query = ApplyStatusFilter(query, search?.Status);
 
-        if (EnumCode.TryParse<OrderStatus>(search?.OrderStatus, out var orderStatus))
-        {
-            query = query.Where(x => x.OrderStatus == orderStatus);
-        }
-
-        if (EnumCode.TryParse<PaymentStatus>(search?.PaymentStatus, out var paymentStatus))
-        {
-            query = query.Where(x => x.PaymentStatus == paymentStatus);
-        }
-
         if (search?.OrderSource != null)
         {
             query = query.Where(x => x.OrderSource == search.OrderSource);
@@ -1106,7 +1096,6 @@ public class AdminService : IAdminService
                 StoreRefCode = order.StoreRefCode,
                 TotalAmount = order.TotalAmount,
                 OrderStatus = order.OrderStatus,
-                PaymentStatus = order.PaymentStatus,
                 PaymentMethod = order.PaymentMethod,
                 Note = order.Note,
                 CreatedAt = order.CreatedAt,
@@ -1299,7 +1288,7 @@ public class AdminService : IAdminService
         var orderQuery = repoOrder
             .Query()
             .AsNoTracking()
-            .Where(x => x.PaymentStatus == PaymentStatus.Paid && x.OrderStatus != OrderStatus.Cancelled);
+            .Where(x => x.OrderStatus == OrderStatus.Paid);
 
         if (!string.IsNullOrWhiteSpace(storeRefCode))
         {
@@ -1451,7 +1440,7 @@ public class AdminService : IAdminService
                 StoreRefCode = o.StoreRefCode,
                 s.StoreName,
                 o.TotalAmount,
-                o.PaymentStatus,
+                o.OrderStatus,
                 o.CreatedAt
             }
         ).ToListAsync();
@@ -1491,7 +1480,7 @@ public class AdminService : IAdminService
                         : null,
                     IsGuest = false,
                     TotalOrders = group.Count(),
-                    TotalSpent = group.Where(x => x.PaymentStatus == PaymentStatus.Paid).Sum(x => x.TotalAmount),
+                    TotalSpent = group.Where(x => x.OrderStatus == OrderStatus.Paid).Sum(x => x.TotalAmount),
                     LastOrderAt = group.Max(x => x.CreatedAt),
                     StoreRefCode = group.Key.StoreRefCode,
                     StoreName = group.Key.StoreName
@@ -1525,7 +1514,7 @@ public class AdminService : IAdminService
                     AvatarUrl = null,
                     IsGuest = true,
                     TotalOrders = group.Count(),
-                    TotalSpent = group.Where(x => x.PaymentStatus == PaymentStatus.Paid).Sum(x => x.TotalAmount),
+                    TotalSpent = group.Where(x => x.OrderStatus == OrderStatus.Paid).Sum(x => x.TotalAmount),
                     LastOrderAt = group.Max(x => x.CreatedAt),
                     StoreRefCode = group.Key.StoreRefCode,
                     StoreName = group.Key.StoreName
@@ -1592,13 +1581,9 @@ public class AdminService : IAdminService
 
     private static IQueryable<Order> ApplyStatusFilter(IQueryable<Order> query, string? status)
     {
-        return status switch
-        {
-            "CANCELLED" => query.Where(x => x.OrderStatus == OrderStatus.Cancelled),
-            "PAID" => query.Where(x => x.OrderStatus != OrderStatus.Cancelled && x.PaymentStatus == PaymentStatus.Paid),
-            "UNPAID" => query.Where(x => x.OrderStatus != OrderStatus.Cancelled && x.PaymentStatus == PaymentStatus.Unpaid),
-            _ => query
-        };
+        return EnumCode.TryParse<OrderStatus>(status, out var orderStatus)
+            ? query.Where(x => x.OrderStatus == orderStatus)
+            : query;
     }
 
     private static IQueryable<Order> ApplyPromotionFilter(

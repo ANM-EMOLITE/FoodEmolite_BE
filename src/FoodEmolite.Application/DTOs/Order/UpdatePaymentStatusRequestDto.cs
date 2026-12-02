@@ -9,7 +9,8 @@ namespace FoodEmolite.Application.DTOs.Order
 {
     public class UpdatePaymentStatusRequestDto
     {
-        public PaymentStatus NewStatus { get; set; }
+        /// <summary>Chỉ nhận UNPAID hoặc PAID (huỷ/hoàn dùng API huỷ đơn).</summary>
+        public OrderStatus NewStatus { get; set; }
         public string? ChangedNote { get; set; }
     }
 }

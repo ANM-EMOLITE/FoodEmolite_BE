@@ -1,5 +1,5 @@
-﻿using FoodEmolite.Shared.Entities;
-using Newtonsoft.Json;
+﻿using FoodEmolite.Domain.Enums;
+using FoodEmolite.Shared.Entities;
 using System.ComponentModel.DataAnnotations.Schema;
 
 namespace FoodEmolite.Domain.Entities;
@@ -11,10 +11,10 @@ public class OrderHistory : BaseEntity
     public long OrderId { get; set; }
 
     [Column("old_status")]
-    public string? OldStatus { get; set; }
+    public OrderStatus? OldStatus { get; set; }
 
     [Column("new_status")]
-    public string NewStatus { get; set; }
+    public OrderStatus NewStatus { get; set; }
 
     [Column("changed_note")]
     public string? ChangedNote { get; set; }

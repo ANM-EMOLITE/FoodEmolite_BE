@@ -21,15 +21,5 @@ public class OrderConfiguration
             .HasConversion(
                 v => EnumCode.ToCode(v),
                 v => EnumCode.Parse<OrderType>(v));
-
-        builder.Property(x => x.OrderStatus)
-            .HasConversion(
-                v => EnumCode.ToCode(v),
-                v => EnumCode.Parse<OrderStatus>(v));
-
-        builder.Property(x => x.PaymentStatus)
-            .HasConversion(
-                v => EnumCode.ToCode(v),
-                v => EnumCode.Parse<PaymentStatus>(v));
     }
 }

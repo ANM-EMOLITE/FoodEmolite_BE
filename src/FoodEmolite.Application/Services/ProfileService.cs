@@ -175,7 +175,7 @@ public class ProfileService : IProfileService
         if (order is null)
             return BaseResponse<StorePaymentInfoResponseDto>.Fail("Order not found");
 
-        if (order.OrderStatus == OrderStatus.Cancelled)
+        if (order.OrderStatus == OrderStatus.Cancelled || order.OrderStatus == OrderStatus.Refunded)
             return BaseResponse<StorePaymentInfoResponseDto>.Fail("Đơn hàng đã bị hủy");
 
         if (order.PaymentMethod == "CASH")

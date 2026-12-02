@@ -13,8 +13,7 @@ namespace FoodEmolite.Application.DTOs.Order
         public DateTime? FromDate { get; set; }
         public DateTime? ToDate { get; set; }
         public string? StoreRefCode { get; set; }
-        public string? OrderStatus { get; set; }
-        public string? PaymentStatus { get; set; }
+        /// <summary>UNPAID | PAID | CANCELLED | REFUNDED.</summary>
         public string? Status { get; set; }
         public string? PromotionType { get; set; }
         public string? PromotionKeyword { get; set; }

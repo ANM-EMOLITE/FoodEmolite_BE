@@ -15,6 +15,7 @@ public static class DependencyInjection
             .Where(x =>
                 x.IsClass &&
                 !x.IsAbstract &&
+                !typeof(Exception).IsAssignableFrom(x) &&
                 !x.IsDefined(typeof(CompilerGeneratedAttribute), false))
             .ToList();
 

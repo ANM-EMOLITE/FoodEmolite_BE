@@ -91,16 +91,16 @@ public class CustomerService : ICustomerService
         }
 
         var orders = await orderQuery
-            .Select(x => new { x.OrderStatus, x.PaymentStatus, x.TotalAmount, x.CreatedAt })
+            .Select(x => new { x.OrderStatus, x.TotalAmount, x.CreatedAt })
             .ToListAsync();
 
         if (orders.Count == 0)
             return BaseResponse<CustomerDetailDto>.Fail("Không tìm thấy khách hàng");
 
         detail.TotalOrders = orders.Count;
-        detail.PaidOrders = orders.Count(x => x.OrderStatus != OrderStatus.Cancelled && x.PaymentStatus == PaymentStatus.Paid);
-        detail.CancelledOrders = orders.Count(x => x.OrderStatus == OrderStatus.Cancelled);
-        detail.TotalSpent = orders.Where(x => x.PaymentStatus == PaymentStatus.Paid).Sum(x => x.TotalAmount);
+        detail.PaidOrders = orders.Count(x => x.OrderStatus == OrderStatus.Paid);
+        detail.CancelledOrders = orders.Count(x => x.OrderStatus == OrderStatus.Cancelled || x.OrderStatus == OrderStatus.Refunded);
+        detail.TotalSpent = orders.Where(x => x.OrderStatus == OrderStatus.Paid).Sum(x => x.TotalAmount);
         detail.FirstOrderAt = orders.Min(x => x.CreatedAt);
         detail.LastOrderAt = orders.Max(x => x.CreatedAt);
 
@@ -113,7 +113,6 @@ public class CustomerService : ICustomerService
                 OrderCode = x.OrderCode,
                 TotalAmount = x.TotalAmount,
                 OrderStatus = x.OrderStatus,
-                PaymentStatus = x.PaymentStatus,
                 OrderType = x.OrderType,
                 OrderSource = x.OrderSource,
                 Note = x.Note,
@@ -149,7 +148,7 @@ public class CustomerService : ICustomerService
                 StoreRefCode = o.StoreRefCode,
                 s.StoreName,
                 o.TotalAmount,
-                o.PaymentStatus,
+                o.OrderStatus,
                 o.CreatedAt
             }
         ).ToListAsync();
@@ -190,7 +189,7 @@ public class CustomerService : ICustomerService
                         : null,
                     IsGuest = false,
                     TotalOrders = group.Count(),
-                    TotalSpent = group.Where(x => x.PaymentStatus == PaymentStatus.Paid).Sum(x => x.TotalAmount),
+                    TotalSpent = group.Where(x => x.OrderStatus == OrderStatus.Paid).Sum(x => x.TotalAmount),
                     LastOrderAt = group.Max(x => x.CreatedAt),
                     StoreRefCode = group.Key.StoreRefCode,
                     StoreName = group.Key.StoreName
@@ -225,7 +224,7 @@ public class CustomerService : ICustomerService
                     AvatarUrl = null,
                     IsGuest = true,
                     TotalOrders = group.Count(),
-                    TotalSpent = group.Where(x => x.PaymentStatus == PaymentStatus.Paid).Sum(x => x.TotalAmount),
+                    TotalSpent = group.Where(x => x.OrderStatus == OrderStatus.Paid).Sum(x => x.TotalAmount),
                     LastOrderAt = group.Max(x => x.CreatedAt),
                     StoreRefCode = group.Key.StoreRefCode,
                     StoreName = group.Key.StoreName

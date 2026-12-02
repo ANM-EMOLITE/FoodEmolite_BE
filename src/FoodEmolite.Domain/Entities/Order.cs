@@ -27,13 +27,8 @@ public class Order : BaseEntity
     [Column("total_amount")]
     public decimal TotalAmount { get; set; }
 
-    // Lưu DB dạng PENDING | COMPLETED | CANCELLED
-    [Column("order_status")]
-    public OrderStatus OrderStatus { get; set; } = OrderStatus.Pending;
-
-    // Lưu DB dạng UNPAID | PAID
-    [Column("payment_status")]
-    public PaymentStatus PaymentStatus { get; set; } = PaymentStatus.Unpaid;
+    [Column("status")]
+    public OrderStatus OrderStatus { get; set; } = OrderStatus.Unpaid;
 
     // CASH | BANK_TRANSFER
     [Column("payment_method")]

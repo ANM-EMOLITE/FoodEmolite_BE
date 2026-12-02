@@ -913,7 +913,7 @@ public class PromotionService : IPromotionService
             return BaseResponse<PromotionStatsResponseDto>.Fail(error);
 
         var orders = _unitOfWork.GetRepository<Order>().Query().AsNoTracking()
-            .Where(o => !o.IsDelete && o.OrderStatus != OrderStatus.Cancelled);
+            .Where(o => !o.IsDelete && o.OrderStatus != OrderStatus.Cancelled && o.OrderStatus != OrderStatus.Refunded);
 
         var promotionItems = _unitOfWork.GetRepository<OrderItem>().Query().AsNoTracking()
             .Where(i => i.PromotionId == promotion!.Id);
@@ -930,7 +930,7 @@ public class PromotionService : IPromotionService
             OrderCount = await usedOrders.CountAsync(),
             UsageCount = await itemRows.SumAsync(i => (int?)i.Quantity) ?? 0,
             Revenue = await usedOrders.SumAsync(o => (decimal?)o.TotalAmount) ?? 0,
-            PaidRevenue = await usedOrders.Where(o => o.PaymentStatus == PaymentStatus.Paid).SumAsync(o => (decimal?)o.TotalAmount) ?? 0,
+            PaidRevenue = await usedOrders.Where(o => o.OrderStatus == OrderStatus.Paid).SumAsync(o => (decimal?)o.TotalAmount) ?? 0,
             DiscountAmount = await itemRows
                 .Where(i => i.OriginalUnitPrice > i.UnitPrice)
                 .SumAsync(i => (decimal?)((i.OriginalUnitPrice - i.UnitPrice) * i.Quantity)) ?? 0

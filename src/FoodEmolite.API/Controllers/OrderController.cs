@@ -102,18 +102,6 @@ public class OrderController : BaseApiController
     }
 
     [AgentValidation]
-    [HttpPut("{id}/status")]
-    public async Task<IActionResult> UpdateStatus(long id, [FromBody] UpdateOrderStatusRequestDto request)
-    {
-        var result = await _orderService.UpdateStatusAsync(
-            id,
-            CurrentUserId!.Value, CurrentUserRefCode,
-            request);
-
-        return Ok(result);
-    }
-
-    [AgentValidation]
     [HttpPut("{id}/payment-status")]
     public async Task<IActionResult> UpdatePaymentStatus(long id, [FromBody] UpdatePaymentStatusRequestDto request)
     {

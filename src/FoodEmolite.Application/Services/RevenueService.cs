@@ -61,14 +61,13 @@ public class RevenueService : IRevenueService
             .Select(x => new
             {
                 x.OrderStatus,
-                x.PaymentStatus,
                 x.TotalAmount
             })
             .ToListAsync();
 
-        // Doanh thu: chỉ đơn PAID và chưa huỷ
+        // Doanh thu: chỉ đơn đã thanh toán (đơn huỷ/hoàn không tính)
         var paidOrderQuery = orderQuery
-            .Where(x => x.PaymentStatus == PaymentStatus.Paid && x.OrderStatus != OrderStatus.Cancelled);
+            .Where(x => x.OrderStatus == OrderStatus.Paid);
 
         var totalOrders = await orderQuery.CountAsync();
 
@@ -98,11 +97,8 @@ public class RevenueService : IRevenueService
             fromDate,
             toDate);
 
-        // Trạng thái gộp giống trang đơn hàng: đơn huỷ luôn là CANCELLED, còn lại theo PAID / UNPAID.
         var pieChart = allOrders
-            .GroupBy(x => x.OrderStatus == OrderStatus.Cancelled
-                ? "CANCELLED"
-                : EnumCode.ToCode(x.PaymentStatus))
+            .GroupBy(x => EnumCode.ToCode(x.OrderStatus))
             .Select(g => new RevenuePieChartDto
             {
                 Label = g.Key,
@@ -114,7 +110,7 @@ public class RevenueService : IRevenueService
             new AgentRevenueResponseDto
             {
                 TotalOrders = totalOrders,
-                TotalCancelledOrders = allOrders.Count(x => x.OrderStatus == OrderStatus.Cancelled),
+                TotalCancelledOrders = allOrders.Count(x => x.OrderStatus == OrderStatus.Cancelled || x.OrderStatus == OrderStatus.Refunded),
                 TotalRevenue = totalRevenue,
                 TotalCost = orderCosts.Values.Sum(),
                 TotalProfit = totalRevenue - orderCosts.Values.Sum(),
@@ -247,8 +243,8 @@ public class RevenueService : IRevenueService
             {
                 CreatedAt = x.CreatedAt,
                 TotalAmount = x.TotalAmount,
-                IsCancelled = x.OrderStatus == OrderStatus.Cancelled,
-                IsPaid = x.PaymentStatus == PaymentStatus.Paid,
+                IsCancelled = x.OrderStatus == OrderStatus.Cancelled || x.OrderStatus == OrderStatus.Refunded,
+                IsPaid = x.OrderStatus == OrderStatus.Paid,
                 CustomerKey = x.CustomerId != null
                     ? "C" + x.CustomerId
                     : x.CustomerAccountId != null ? "A" + x.CustomerAccountId : null
@@ -256,7 +252,7 @@ public class RevenueService : IRevenueService
             .ToListAsync();
 
         var pendingUnpaidOrders = await storeOrders
-            .CountAsync(x => x.OrderStatus != OrderStatus.Cancelled && x.PaymentStatus != PaymentStatus.Paid);
+            .CountAsync(x => x.OrderStatus == OrderStatus.Unpaid);
 
         var foods = await queryStoreFood
             .Where(x => x.StoreRefCode == store.RefCode && !x.IsDeleted)
@@ -338,7 +334,7 @@ public class RevenueService : IRevenueService
     }
 
     /// <summary>
-    /// Gộp OrderItem theo món cho 1 cửa hàng trong khoảng ngày, chỉ tính đơn PaymentStatus = PAID và chưa bị huỷ.
+    /// Gộp OrderItem theo món cho 1 cửa hàng trong khoảng ngày, chỉ tính đơn đã thanh toán (PAID).
     /// Dùng chung cho top-selling-products và bảng doanh thu theo sản phẩm.
     /// </summary>
     private async Task<List<TopSellingProductDto>> BuildProductRevenueAsync(string? storeRefCode, DateTime? fromDate, DateTime? toDate)
@@ -351,7 +347,7 @@ public class RevenueService : IRevenueService
         var orderQuery = repoOrder
             .Query()
             .AsNoTracking()
-            .Where(x => x.PaymentStatus == PaymentStatus.Paid && x.OrderStatus != OrderStatus.Cancelled);
+            .Where(x => x.OrderStatus == OrderStatus.Paid);
 
         if (!string.IsNullOrWhiteSpace(storeRefCode))
         {
