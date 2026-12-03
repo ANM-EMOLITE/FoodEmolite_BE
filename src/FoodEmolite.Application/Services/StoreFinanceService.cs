@@ -233,12 +233,12 @@ public class StoreFinanceService : IStoreFinanceService
                 Type = d.Type,
                 Status = d.Status,
                 Amount = d.Amount,
-                CustomerName = o.OrderSource == OrderSource.Pos
+                CustomerName = o.OrderSource == OrderSource.Pos && o.PaymentMethod != "WALLET"
                     ? "Khách tại quầy"
                     : o.CustomerAccountId != null
                         ? repoProfile.Query().Where(x => x.AccountId == o.CustomerAccountId).Select(x => x.FullName).FirstOrDefault() ?? "Khách hàng"
                         : repoCustomer.Query().Where(x => x.Id == o.CustomerId).Select(x => x.CustomerName).FirstOrDefault() ?? "Khách vãng lai",
-                CanRefundToWallet = o.OrderSource != OrderSource.Pos && (o.CustomerAccountId != null || o.CustomerId != null),
+                CanRefundToWallet = (o.OrderSource != OrderSource.Pos || o.PaymentMethod == "WALLET") && (o.CustomerAccountId != null || o.CustomerId != null),
                 ResolveMethod = d.ResolveMethod,
                 ResolvedAt = d.ResolvedAt,
                 Note = d.Note,
@@ -303,7 +303,7 @@ public class StoreFinanceService : IStoreFinanceService
 
         var order = await _unitOfWork.GetRepository<Order>().Query().AsNoTracking().FirstAsync(x => x.Id == debt.OrderId);
 
-        if (request.RefundToWallet && (order.OrderSource == OrderSource.Pos || (order.CustomerAccountId == null && order.CustomerId == null)))
+        if (request.RefundToWallet && ((order.OrderSource == OrderSource.Pos && order.PaymentMethod != "WALLET") || (order.CustomerAccountId == null && order.CustomerId == null)))
             return BaseResponse<string>.Fail("Đơn tại quầy không có ví khách để hoàn tiền");
 
         var now = DateTimeHelper.VnNow;

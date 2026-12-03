@@ -28,6 +28,11 @@ public interface IOrderService
 
     Task<BaseResponse<CancelOrderImpactDto>> GetCancelImpactAsync(long id, long currentUserId);
 
+    Task<BaseResponse<WalletChargeInfoDto>> GetWalletChargeInfoAsync(long currentUserId, string customerRefCode, bool isGuest, string? keyword);
+
+    /// <summary>Trừ ví khách cho đơn tại quầy đại lý đã trả hộ; tối đa bằng số tiền cửa hàng từng hoàn vào ví khách.</summary>
+    Task<BaseResponse<string>> ChargeCustomerWalletAsync(long currentUserId, string refCode, string customerRefCode, bool isGuest, long orderId);
+
     Task<BaseTableResponse<OrderResponseDto>> GetGuestOrdersAsync(string deviceId, int page, int pageSize);
 
     Task<BaseResponse<string>> CancelByCustomerAsync(long id, long currentUserId);

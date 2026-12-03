@@ -1419,7 +1419,7 @@ public class OrderService : IOrderService
 
     private async Task NotifyCustomerOrderChangedAsync(Order order)
     {
-        if (order.OrderSource == OrderSource.Pos)
+        if (order.OrderSource == OrderSource.Pos && order.PaymentMethod != "WALLET")
             return;
 
         var deviceId = order.CustomerAccountId == null && order.CustomerId != null
@@ -1437,7 +1437,169 @@ public class OrderService : IOrderService
     }
 
     private static bool CanRefundToWallet(Order order)
-        => order.OrderSource != OrderSource.Pos && order.TotalAmount > 0 && (order.CustomerAccountId != null || order.CustomerId != null);
+        => (order.OrderSource != OrderSource.Pos || order.PaymentMethod == "WALLET") && order.TotalAmount > 0 && (order.CustomerAccountId != null || order.CustomerId != null);
+
+    private async Task<(long? AccountId, long? CustomerId, string? CustomerName, Wallet? Wallet)> FindChargeTargetAsync(string customerRefCode, bool isGuest)
+    {
+        if (isGuest)
+        {
+            var customer = await _unitOfWork.GetRepository<Customer>().Query().AsNoTracking().FirstOrDefaultAsync(x => x.RefCode == customerRefCode);
+
+            return customer is null
+                ? (null, null, null, null)
+                : (null, customer.Id, customer.CustomerName, await _walletService.GetWalletAsync(null, customer.Id, false));
+        }
+
+        var account = await _unitOfWork.GetRepository<Account>().Query().AsNoTracking().FirstOrDefaultAsync(x => x.RefCode == customerRefCode);
+
+        return account is null
+            ? (null, null, null, null)
+            : (account.Id, null, await GetCustomerDisplayNameAsync(account.Id), await _walletService.GetWalletAsync(account.Id, null, false));
+    }
+
+    /// <summary>Tiền cửa hàng từng hoàn vào ví khách, trừ các đơn tại quầy đã trừ ví; âm nghĩa là trừ quá số đã hoàn.</summary>
+    private async Task<decimal> GetRefundedRemainingAsync(long walletId, string storeRefCode)
+        => await (
+            from transaction in _unitOfWork.GetRepository<WalletTransaction>().Query().AsNoTracking()
+            join o in _unitOfWork.GetRepository<Order>().Query().AsNoTracking() on transaction.OrderId equals o.Id
+            where transaction.WalletId == walletId
+                && o.StoreRefCode == storeRefCode
+                && (transaction.Type == WalletTransactionType.Refund
+                    || (transaction.Type == WalletTransactionType.Payment && o.OrderSource == OrderSource.Pos))
+            select transaction.Amount).SumAsync();
+
+    private IQueryable<Order> ChargeableOrders(string storeRefCode)
+        => _unitOfWork.GetRepository<Order>().Query()
+            .Where(x => x.StoreRefCode == storeRefCode
+                        && x.OrderSource == OrderSource.Pos
+                        && x.OrderStatus == OrderStatus.Paid
+                        && x.PaymentMethod != "WALLET"
+                        && x.TotalAmount > 0
+                        && !x.IsDelete);
+
+    public async Task<BaseResponse<WalletChargeInfoDto>> GetWalletChargeInfoAsync(long currentUserId, string customerRefCode, bool isGuest, string? keyword)
+    {
+        var store = await _unitOfWork.GetOwnedStoreAsync(currentUserId);
+
+        if (store is null)
+            return BaseResponse<WalletChargeInfoDto>.Fail("Store not found");
+
+        var target = await FindChargeTargetAsync(customerRefCode, isGuest);
+
+        if (target.Wallet is null || target.AccountId == currentUserId)
+            return BaseResponse<WalletChargeInfoDto>.Success(new WalletChargeInfoDto());
+
+        var remaining = Math.Max(0, await GetRefundedRemainingAsync(target.Wallet.Id, store.RefCode));
+
+        var info = new WalletChargeInfoDto
+        {
+            WalletBalance = target.Wallet.Balance,
+            RefundedRemaining = remaining,
+            MaxAmount = Math.Min(target.Wallet.Balance, remaining)
+        };
+
+        if (info.MaxAmount <= 0)
+            return BaseResponse<WalletChargeInfoDto>.Success(info);
+
+        var query = ChargeableOrders(store.RefCode).AsNoTracking();
+
+        if (!string.IsNullOrWhiteSpace(keyword))
+        {
+            var lowerKeyword = keyword.Trim().ToLower();
+            query = query.Where(x => x.OrderCode.ToLower().Contains(lowerKeyword) || (x.Note != null && x.Note.ToLower().Contains(lowerKeyword)));
+        }
+
+        info.Orders = await query
+            .OrderByDescending(x => x.CreatedAt)
+            .Take(50)
+            .Select(x => new WalletChargeOrderDto
+            {
+                Id = x.Id,
+                OrderCode = x.OrderCode,
+                TotalAmount = x.TotalAmount,
+                PaymentMethod = x.PaymentMethod,
+                Note = x.Note,
+                CreatedAt = x.CreatedAt
+            })
+            .ToListAsync();
+
+        var orderIds = info.Orders.Select(x => x.Id).ToList();
+
+        var items = await (
+            from item in _unitOfWork.GetRepository<OrderItem>().Query().AsNoTracking()
+            join food in _unitOfWork.GetRepository<StoreFood>().Query().AsNoTracking() on item.StoreFoodId equals food.Id
+            where orderIds.Contains(item.OrderId)
+            select new { item.OrderId, item.Quantity, food.FoodName }).ToListAsync();
+
+        foreach (var order in info.Orders)
+            order.Items = items.Where(x => x.OrderId == order.Id).Select(x => $"{x.Quantity}x {x.FoodName}").ToList();
+
+        return BaseResponse<WalletChargeInfoDto>.Success(info);
+    }
+
+    public async Task<BaseResponse<string>> ChargeCustomerWalletAsync(long currentUserId, string refCode, string customerRefCode, bool isGuest, long orderId)
+    {
+        var store = await _unitOfWork.GetOwnedStoreAsync(currentUserId);
+
+        if (store is null)
+            return BaseResponse<string>.Fail("Store not found");
+
+        var order = await ChargeableOrders(store.RefCode).FirstOrDefaultAsync(x => x.Id == orderId);
+
+        if (order is null)
+            return BaseResponse<string>.Fail("Chỉ trừ ví được cho đơn tại quầy đã thanh toán và chưa trừ ví");
+
+        var target = await FindChargeTargetAsync(customerRefCode, isGuest);
+
+        if (target.Wallet is null || target.AccountId == currentUserId)
+            return BaseResponse<string>.Fail("Khách hàng chưa có ví");
+
+        if (!await LockOrderAsync(order))
+            return BaseResponse<string>.Fail(OrderChangedMessage);
+
+        // Trừ ví trước để khoá dòng ví, sau đó mới kiểm tra hạn mức
+        if (await _walletService.TryDebitAsync(target.Wallet.Id, order.TotalAmount, order.Id, $"Thanh toán đơn đặt hộ {order.OrderCode}") is null)
+            return BaseResponse<string>.Fail("Số dư ví của khách không đủ để trừ đơn này");
+
+        if (await GetRefundedRemainingAsync(target.Wallet.Id, store.RefCode) < 0)
+            return BaseResponse<string>.Fail("Đơn vượt quá số tiền cửa hàng đã hoàn vào ví khách");
+
+        await _storeFinanceService.ChangeBalanceAsync(store.RefCode, StoreBalanceTransactionType.WalletOrder, order.TotalAmount, order.Id, $"Trừ ví khách đơn đặt hộ {order.OrderCode}", currentUserId);
+
+        var oldPaymentMethod = order.PaymentMethod;
+
+        order.CustomerAccountId = target.AccountId;
+        order.CustomerId = target.CustomerId;
+        order.PaymentMethod = "WALLET";
+        order.UpdatedAt = DateTimeHelper.VnNow;
+        order.UpdatedBy = currentUserId;
+
+        _unitOfWork.GetRepository<Order>().Update(order);
+
+        await _unitOfWork.GetRepository<OrderHistory>().AddAsync(new OrderHistory
+        {
+            RefCode = refCode,
+            OrderId = order.Id,
+            OldStatus = order.OrderStatus,
+            NewStatus = order.OrderStatus,
+            ChangedNote = $"Trừ ví khách {target.CustomerName} (trước đó: {(oldPaymentMethod == "CASH" ? "tiền mặt" : "chuyển khoản")})",
+            CreatedAt = DateTimeHelper.VnNow,
+            CreatedBy = currentUserId
+        });
+
+        await _unitOfWork.SaveChangesAsync();
+        await NotifyCustomerOrderChangedAsync(order);
+
+        await _activityLogService.LogAsync(
+            "Agent",
+            currentUserId,
+            await GetCustomerDisplayNameAsync(currentUserId),
+            "CHARGE_CUSTOMER_WALLET",
+            $"Trừ {order.TotalAmount:N0}đ từ ví khách \"{target.CustomerName}\" cho đơn đặt hộ \"{order.OrderCode}\"",
+            store.RefCode, targetType: "ORDER", targetId: order.Id);
+
+        return BaseResponse<string>.Success(order.OrderCode, $"Đã trừ {order.TotalAmount:N0}đ từ ví khách");
+    }
 
     public async Task<BaseResponse<CancelOrderImpactDto>> GetCancelImpactAsync(long id, long currentUserId)
     {
