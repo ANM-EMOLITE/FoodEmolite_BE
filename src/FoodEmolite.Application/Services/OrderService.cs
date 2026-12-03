@@ -10,7 +10,6 @@ using FoodEmolite.Domain.Enums;
 using FoodEmolite.Domain.Interfaces;
 using FoodEmolite.Shared.Entities;
 using FoodEmolite.Shared.Responses;
-using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
 
 namespace FoodEmolite.Application.Services;
@@ -19,9 +18,10 @@ public class OrderService : IOrderService
 {
     private static readonly string[] AllowedPaymentMethods = { "CASH", "BANK_TRANSFER", "WALLET" };
 
+    private const string OrderChangedMessage = "Đơn hàng vừa được cập nhật, vui lòng tải lại trang";
+
     private readonly IUnitOfWork _unitOfWork;
     private static readonly HttpClient _httpClient = new HttpClient();
-    private readonly IHttpContextAccessor _httpContextAccessor;
     private readonly IRealtimeNotificationService _realtimeNotificationService;
     private readonly IPromotionService _promotionService;
     private readonly IActivityLogService _activityLogService;
@@ -34,7 +34,6 @@ public class OrderService : IOrderService
 
     public OrderService(
         IUnitOfWork unitOfWork,
-        IHttpContextAccessor httpContextAccessor,
         IRealtimeNotificationService realtimeNotificationService,
         IPromotionService promotionService,
         IActivityLogService activityLogService,
@@ -48,7 +47,6 @@ public class OrderService : IOrderService
         _walletService = walletService;
         _storeFinanceService = storeFinanceService;
         _unitOfWork = unitOfWork;
-        _httpContextAccessor = httpContextAccessor;
         _realtimeNotificationService = realtimeNotificationService;
         _promotionService = promotionService;
         _activityLogService = activityLogService;
@@ -111,6 +109,8 @@ public class OrderService : IOrderService
             .Select(x => x.StoreFoodId)
             .Distinct()
             .ToList();
+
+        await LockFoodsAsync(storeFoodIds);
 
         var foods = await repoFood
             .Query()
@@ -178,6 +178,8 @@ public class OrderService : IOrderService
             return BaseResponse<CreateOrderResponseDto>.Fail(giftError);
 
         var giftFoodIds = selectedGifts.Select(x => x.StoreFoodId).Distinct().ToList();
+
+        await LockFoodsAsync(giftFoodIds);
 
         var giftFoods = await repoFood
             .Query()
@@ -374,6 +376,8 @@ public class OrderService : IOrderService
             .Distinct()
             .ToList();
 
+        await LockFoodsAsync(storeFoodIds);
+
         var foods = await repoFood
             .Query()
             .Where(x =>
@@ -408,7 +412,7 @@ public class OrderService : IOrderService
 
         if (!string.IsNullOrWhiteSpace(request.DeviceId))
         {
-            customer = await repoCustomer.FirstOrDefaultAsync(x => x.DeviceId == request.DeviceId);
+            customer = await repoCustomer.FirstOrDefaultAsync(x => x.DeviceId == request.DeviceId && x.LinkedAccountId == null);
         }
 
         var (promotionContext, promoCodeError) = await LoadPromotionContextAsync(request.StoreRefCode, request.PromoCode);
@@ -453,6 +457,8 @@ public class OrderService : IOrderService
 
         var giftFoodIds = selectedGifts.Select(x => x.StoreFoodId).Distinct().ToList();
 
+        await LockFoodsAsync(giftFoodIds);
+
         var giftFoods = await repoFood
             .Query()
             .Where(x => giftFoodIds.Contains(x.Id) && x.StoreRefCode == request.StoreRefCode && x.IsAvailable && !x.IsDeleted)
@@ -467,6 +473,16 @@ public class OrderService : IOrderService
 
             if (giftFood.Quantity < gift.Quantity)
                 return BaseResponse<CreateOrderResponseDto>.Fail($"Món quà tặng \"{giftFood.FoodName}\" không đủ số lượng");
+        }
+
+        if (customer != null)
+        {
+            var lockedCustomer = await repoCustomer.Query()
+                .Where(x => x.Id == customer.Id && x.LinkedAccountId == null)
+                .ExecuteUpdateAsync(s => s.SetProperty(x => x.UpdatedAt, DateTimeHelper.VnNow));
+
+            if (lockedCustomer == 0)
+                return BaseResponse<CreateOrderResponseDto>.Fail("Dữ liệu khách vừa được đồng bộ sang tài khoản, vui lòng tải lại trang");
         }
 
         var payByWallet = !isPayLater && request.PaymentMethod == "WALLET";
@@ -510,8 +526,6 @@ public class OrderService : IOrderService
         else
         {
             customer.CustomerName = request.CustomerName.Trim();
-
-            repoCustomer.Update(customer);
             await _unitOfWork.SaveChangesAsync();
         }
 
@@ -531,8 +545,7 @@ public class OrderService : IOrderService
             Note = request.Note,
             OrderSource = OrderSource.WebGuest,
             CreatedAt = DateTimeHelper.VnNow,
-            CreatedBy = null,
-            IpAddress = GetClientIp()
+            CreatedBy = null
         };
 
         deliveryAddress!.ApplyTo(order);
@@ -1166,6 +1179,9 @@ public class OrderService : IOrderService
         if (order.PaymentMethod == "WALLET" && request.NewStatus == OrderStatus.Unpaid)
             return BaseResponse<string>.Fail("Đơn trả bằng ví không thể chuyển về chưa thanh toán");
 
+        if (!await LockOrderAsync(order))
+            return BaseResponse<string>.Fail(OrderChangedMessage);
+
         var oldStatus = order.OrderStatus;
 
         order.OrderStatus = request.NewStatus;
@@ -1234,6 +1250,9 @@ public class OrderService : IOrderService
 
         if (request.Items.Any(x => x.UnitPrice < 0))
             return BaseResponse<string>.Fail("Giá không được âm");
+
+        if (!await LockOrderAsync(order))
+            return BaseResponse<string>.Fail(OrderChangedMessage);
 
         var orderItems = await repoOrderItem.Query()
             .Where(x => x.OrderId == order.Id)
@@ -1307,6 +1326,9 @@ public class OrderService : IOrderService
         if (order.OrderStatus == OrderStatus.Cancelled || order.OrderStatus == OrderStatus.Refunded)
             return BaseResponse<string>.Fail("Order is already cancelled");
 
+        if (!await LockOrderAsync(order))
+            return BaseResponse<string>.Fail(OrderChangedMessage);
+
         var oldStatus = order.OrderStatus;
 
         // Đơn đã thanh toán vẫn huỷ được → "Đã hoàn" (rời khỏi doanh thu/lợi nhuận); hoàn tiền cho khách do đại lý tự xử lý.
@@ -1340,7 +1362,10 @@ public class OrderService : IOrderService
         {
             var wallet = await _walletService.GetWalletAsync(order.CustomerAccountId, order.CustomerId, true);
             await _walletService.CreditAsync(wallet!.Id, WalletTransactionType.Refund, order.TotalAmount, order.Id, null, $"Hoàn tiền đơn {order.OrderCode}");
-            await _storeFinanceService.ChangeBalanceAsync(order.StoreRefCode, StoreBalanceTransactionType.WalletRefund, -order.TotalAmount, order.Id, $"Hoàn ví khách đơn {order.OrderCode}", currentUserId);
+
+            if (!await _storeFinanceService.ChangeBalanceAsync(order.StoreRefCode, StoreBalanceTransactionType.WalletRefund, -order.TotalAmount, order.Id, $"Hoàn ví khách đơn {order.OrderCode}", currentUserId))
+                return BaseResponse<string>.Fail("Số dư cửa hàng không đủ để hoàn vào ví khách, vui lòng chọn ghi nợ để tự trả khách hoặc nộp tiền cho hệ thống");
+
             refundedToWallet = true;
         }
         else if (wasPaid)
@@ -1371,6 +1396,25 @@ public class OrderService : IOrderService
             refundedToWallet ? "Đã huỷ đơn và hoàn tiền vào ví khách"
             : wasPaid ? "Đã huỷ đơn, khoản cần trả khách được đưa vào ghi nợ"
             : "Cancel order successfully");
+    }
+
+    /// <summary>Khoá dòng đơn tới hết transaction; false nếu đơn đã bị request khác thay đổi sau khi đọc.</summary>
+    private async Task<bool> LockOrderAsync(Order order)
+        => await _unitOfWork.GetRepository<Order>().Query()
+            .Where(x => x.Id == order.Id
+                        && x.OrderStatus == order.OrderStatus
+                        && x.TotalAmount == order.TotalAmount
+                        && x.CustomerAccountId == order.CustomerAccountId
+                        && x.CustomerId == order.CustomerId)
+            .ExecuteUpdateAsync(s => s.SetProperty(x => x.UpdatedAt, DateTimeHelper.VnNow)) > 0;
+
+    /// <summary>Khoá dòng món tới hết transaction để hai đơn cùng lúc không ghi đè tồn kho của nhau.</summary>
+    private async Task LockFoodsAsync(List<long> foodIds)
+    {
+        if (foodIds.Count > 0)
+            await _unitOfWork.GetRepository<StoreFood>().Query()
+                .Where(x => foodIds.Contains(x.Id))
+                .ExecuteUpdateAsync(s => s.SetProperty(x => x.Quantity, x => x.Quantity));
     }
 
     private async Task NotifyCustomerOrderChangedAsync(Order order)
@@ -1435,6 +1479,25 @@ public class OrderService : IOrderService
 
         var cost = items.Sum(x => x.Quantity * x.CostPrice);
 
+        var settings = (await _walletService.GetSettingsAsync()).Data!;
+        var canRefundToWallet = order.OrderStatus == OrderStatus.Paid && CanRefundToWallet(order);
+        string? refundBlockedReason = null;
+
+        if (canRefundToWallet)
+        {
+            var balance = await _unitOfWork.GetRepository<StoreBalance>().Query().AsNoTracking()
+                .Where(x => x.StoreRefCode == store.RefCode)
+                .Select(x => x.Balance)
+                .FirstOrDefaultAsync();
+            var limit = settings.StoreNegativeLimit ?? 0;
+
+            if (balance - order.TotalAmount < -limit)
+            {
+                canRefundToWallet = false;
+                refundBlockedReason = $"Không thể hoàn vào ví khách: số dư quyết toán của cửa hàng là {balance:N0}đ, chỉ được âm tối đa {limit:N0}đ. Khoản này sẽ được đưa vào ghi nợ để bạn tự trả khách.";
+            }
+        }
+
         return BaseResponse<CancelOrderImpactDto>.Success(new CancelOrderImpactDto
         {
             OrderCode = order.OrderCode,
@@ -1453,8 +1516,9 @@ public class OrderService : IOrderService
                 .Distinct()
                 .ToList(),
             CustomerName = customerName,
-            CanRefundToWallet = order.OrderStatus == OrderStatus.Paid && CanRefundToWallet(order),
-            RefundToWalletDefault = (await _walletService.GetSettingsAsync()).Data?.RefundToWalletByDefault ?? true
+            CanRefundToWallet = canRefundToWallet,
+            RefundToWalletDefault = settings.RefundToWalletByDefault,
+            RefundToWalletBlockedReason = refundBlockedReason
         });
     }
 
@@ -1586,7 +1650,7 @@ public class OrderService : IOrderService
         if (string.IsNullOrWhiteSpace(deviceId))
             return BaseResponse<string>.Fail("Order not found");
 
-        var customer = await repoCustomer.FirstOrDefaultAsync(x => x.DeviceId == deviceId);
+        var customer = await repoCustomer.FirstOrDefaultAsync(x => x.DeviceId == deviceId && x.LinkedAccountId == null);
 
         if (customer is null)
             return BaseResponse<string>.Fail("Order not found");
@@ -1609,6 +1673,9 @@ public class OrderService : IOrderService
 
         if (order.OrderStatus == OrderStatus.Paid)
             return BaseResponse<string>.Fail("Đơn hàng đã thanh toán, vui lòng liên hệ cửa hàng để huỷ");
+
+        if (!await LockOrderAsync(order))
+            return BaseResponse<string>.Fail(OrderChangedMessage);
 
         var oldStatus = order.OrderStatus;
 
@@ -2196,6 +2263,8 @@ public class OrderService : IOrderService
 
         var foodIds = quantityByFood.Select(x => x.StoreFoodId).ToList();
 
+        await LockFoodsAsync(foodIds);
+
         var foods = await repoFood
             .Query()
             .Where(x => foodIds.Contains(x.Id))
@@ -2314,24 +2383,6 @@ public class OrderService : IOrderService
         );
 
         return $"CUS-{suffix}";
-    }
-
-    private string? GetClientIp()
-    {
-        var context = _httpContextAccessor.HttpContext;
-
-        var ip = context?
-            .Request
-            .Headers["X-Forwarded-For"]
-            .FirstOrDefault();
-
-        if (!string.IsNullOrWhiteSpace(ip))
-            return ip.Split(',')[0].Trim();
-
-        return context?
-            .Connection
-            .RemoteIpAddress?
-            .ToString();
     }
 
     private async Task<(long? TransactionId, string? Error)> DebitWalletForOrderAsync(long? accountId, long? customerId, decimal amount)

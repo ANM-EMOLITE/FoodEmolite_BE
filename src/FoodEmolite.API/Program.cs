@@ -1,4 +1,5 @@
-﻿using FoodEmolite.API.Hubs;
+﻿using FoodEmolite.API.Filters;
+using FoodEmolite.API.Hubs;
 using FoodEmolite.API.Services;
 using FoodEmolite.Application.DTOs.Email;
 using FoodEmolite.Application.Interfaces;
@@ -49,6 +50,13 @@ builder.Services.AddAutoServices(Assembly.Load("FoodEmolite.Application"));
 builder.Services.AddCloudinaryConfiguration(builder.Configuration);
 builder.Services.Configure<EmailSettingsDto>(builder.Configuration.GetSection("EmailSettings"));
 builder.Services.Configure<AdminNotificationSettingsDto>(builder.Configuration.GetSection("AdminNotification"));
+
+builder.Services.AddMemoryCache();
+builder.Services.AddHttpClient(AdminValidationFilter.HttpClientName, client =>
+{
+    client.BaseAddress = new Uri((builder.Configuration["MusicApi:BaseUrl"] ?? "https://musicemolite-be.onrender.com/api").TrimEnd('/') + "/");
+    client.Timeout = TimeSpan.FromSeconds(60);
+});
 
 builder.Services.AddSignalR();
 builder.Services.AddScoped<IRealtimeNotificationService, RealtimeNotificationService>();

@@ -6,7 +6,10 @@ using FoodEmolite.Domain.Entities;
 using FoodEmolite.Domain.Interfaces;
 using FoodEmolite.Shared.Responses;
 using Microsoft.AspNetCore.Http;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
+using System.Security.Cryptography;
+using System.Text;
 
 namespace FoodEmolite.Application.Services;
 
@@ -64,11 +67,9 @@ public class AuthService : IAuthService
 
         return BaseResponse<string>.Success("Đăng ký thành công");
     }
-
     public async Task<BaseResponse<LoginResponse>> LoginAsync(LoginRequest request)
     {
         var repoAccount = _unitOfWork.GetRepository<Account>();
-        var repoSession = _unitOfWork.GetRepository<UserSession>();
 
         var account = await repoAccount
             .FirstOrDefaultAsync(x =>
@@ -92,24 +93,30 @@ public class AuthService : IAuthService
                 .Fail("Mật khẩu không đúng");
         }
 
+        return await CreateLoginResponseAsync(account);
+    }
+    public async Task<BaseResponse<LoginResponse>> DeviceLoginAsync(DeviceLoginRequestDto request)
+    {
+        if (string.IsNullOrWhiteSpace(request.DeviceId) || string.IsNullOrWhiteSpace(request.DeviceSecret))
+            return BaseResponse<LoginResponse>.Fail("Thiết bị chưa liên kết với tài khoản nào");
+
+        var secretHash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(request.DeviceSecret)));
+
+        var account = await (
+                from c in _unitOfWork.GetRepository<Customer>().Query()
+                join a in _unitOfWork.GetRepository<Account>().Query() on c.LinkedAccountId equals a.Id
+                where c.DeviceId == request.DeviceId && c.DeviceSecretHash == secretHash && a.IsActive && !a.IsDeleted
+                select a)
+            .FirstOrDefaultAsync();
+
+        return account is null
+            ? BaseResponse<LoginResponse>.Fail("Thiết bị chưa liên kết với tài khoản nào")
+            : await CreateLoginResponseAsync(account);
+    }
+    private async Task<BaseResponse<LoginResponse>> CreateLoginResponseAsync(Account account)
+    {
+        var repoSession = _unitOfWork.GetRepository<UserSession>();
         var httpContext = _httpContextAccessor.HttpContext;
-
-        var ipAddress = httpContext?
-            .Request
-            .Headers["X-Forwarded-For"]
-            .FirstOrDefault();
-
-        if (!string.IsNullOrWhiteSpace(ipAddress))
-        {
-            ipAddress = ipAddress.Split(',')[0].Trim();
-        }
-        else
-        {
-            ipAddress = httpContext?
-                .Connection
-                .RemoteIpAddress?
-                .ToString();
-        }
 
         var userAgent = httpContext?
             .Request
@@ -122,7 +129,6 @@ public class AuthService : IAuthService
         var existingSession = await repoSession
             .FirstOrDefaultAsync(x =>
                 x.AccountId == account.Id &&
-                x.IpAddress == ipAddress &&
                 x.UserAgent == userAgent &&
                 x.ExpiredAt > now &&
                 !x.IsDeleted);
@@ -133,7 +139,6 @@ public class AuthService : IAuthService
             {
                 AccountId = account.Id,
                 RefreshToken = refreshToken,
-                IpAddress = ipAddress,
                 UserAgent = userAgent,
                 DeviceName = deviceName,
                 IsVerified = false,
@@ -194,9 +199,12 @@ public class AuthService : IAuthService
         repoAccount.Update(account);
         await _unitOfWork.SaveChangesAsync();
 
+        await _unitOfWork.GetRepository<Customer>().Query()
+            .Where(x => x.LinkedAccountId == userId && x.DeviceSecretHash != null)
+            .ExecuteUpdateAsync(s => s.SetProperty(x => x.DeviceSecretHash, (string?)null));
+
         return BaseResponse<string>.Success("Đổi mật khẩu thành công");
     }
-
     public async Task<BaseResponse<bool>> CheckEmailAsync(string email)
     {
         var repoAccount =_unitOfWork.GetRepository<Account>();

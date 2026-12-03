@@ -16,4 +16,5 @@ public class CancelOrderImpactDto
     public string? CustomerName { get; set; }
     public bool CanRefundToWallet { get; set; }
     public bool RefundToWalletDefault { get; set; }
+    public string? RefundToWalletBlockedReason { get; set; }
 }

@@ -324,6 +324,18 @@ namespace FoodEmolite.Infrastructure.Persistence.Migrations
                         .HasColumnType("text")
                         .HasColumnName("device_id");
 
+                    b.Property<string>("DeviceSecretHash")
+                        .HasColumnType("text")
+                        .HasColumnName("device_secret_hash");
+
+                    b.Property<long?>("LinkedAccountId")
+                        .HasColumnType("bigint")
+                        .HasColumnName("linked_account_id");
+
+                    b.Property<DateTime?>("LinkedAt")
+                        .HasColumnType("timestamp without time zone")
+                        .HasColumnName("linked_at");
+
                     b.Property<string>("RefCode")
                         .HasColumnType("text")
                         .HasColumnName("ref_code");
@@ -790,10 +802,6 @@ namespace FoodEmolite.Infrastructure.Persistence.Migrations
                     b.Property<string>("DeliveryWardName")
                         .HasColumnType("text")
                         .HasColumnName("delivery_ward_name");
-
-                    b.Property<string>("IpAddress")
-                        .HasColumnType("text")
-                        .HasColumnName("ip_address");
 
                     b.Property<bool>("IsDelete")
                         .HasColumnType("boolean")
@@ -2300,10 +2308,6 @@ namespace FoodEmolite.Infrastructure.Persistence.Migrations
                     b.Property<DateTime?>("ExpiredAt")
                         .HasColumnType("timestamp without time zone")
                         .HasColumnName("expired_at");
-
-                    b.Property<string>("IpAddress")
-                        .HasColumnType("text")
-                        .HasColumnName("ip_address");
 
                     b.Property<bool>("IsActived")
                         .HasColumnType("boolean")

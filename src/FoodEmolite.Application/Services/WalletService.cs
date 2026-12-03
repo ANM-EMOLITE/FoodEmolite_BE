@@ -7,6 +7,7 @@ using FoodEmolite.Shared.Common;
 using FoodEmolite.Shared.Entities;
 using FoodEmolite.Shared.Responses;
 using Microsoft.EntityFrameworkCore;
+using System.Globalization;
 
 namespace FoodEmolite.Application.Services;
 
@@ -17,6 +18,9 @@ public class WalletService : IWalletService
     public const string KeyTopupAccountNumber = "TOPUP_ACCOUNT_NUMBER";
     public const string KeyTopupAccountName = "TOPUP_ACCOUNT_NAME";
     public const string KeyRefundToWalletByDefault = "REFUND_TO_WALLET_BY_DEFAULT";
+    public const string KeyStoreNegativeLimit = "STORE_NEGATIVE_LIMIT";
+
+    private const decimal DefaultStoreNegativeLimit = 500_000;
 
     private const decimal MinTopupAmount = 10_000;
     private const decimal MaxTopupAmount = 50_000_000;
@@ -224,7 +228,19 @@ public class WalletService : IWalletService
         if (affected == 0)
             return BaseResponse<string>.Fail("Yêu cầu nạp không còn ở trạng thái chờ duyệt");
 
-        await CreditAsync(topup.WalletId, WalletTransactionType.Topup, topup.Amount, null, topup.Id, $"Nạp ví {topup.Code}");
+        // Ví khách vãng lai có thể vừa được đồng bộ sang tài khoản thật → cộng vào ví tài khoản.
+        var walletId = await repoTopup.Query().Where(x => x.Id == id).Select(x => x.WalletId).FirstAsync();
+        var linkedAccountId = await (
+                from w in _unitOfWork.GetRepository<Wallet>().Query()
+                join c in _unitOfWork.GetRepository<Customer>().Query() on w.CustomerId equals c.Id
+                where w.Id == walletId
+                select c.LinkedAccountId)
+            .FirstOrDefaultAsync();
+
+        if (linkedAccountId != null)
+            walletId = (await GetWalletAsync(linkedAccountId, null, true))!.Id;
+
+        await CreditAsync(walletId, WalletTransactionType.Topup,topup.Amount, null, topup.Id, $"Nạp ví {topup.Code}");
         await _activityLogService.LogAsync("ADMIN", null, "Admin", "APPROVE_WALLET_TOPUP",
             $"Duyệt nạp ví {topup.Code}: {topup.Amount:N0}đ", null, "WALLET_TOPUP", topup.Id);
 
@@ -268,6 +284,12 @@ public class WalletService : IWalletService
             [KeyTopupAccountName] = request.TopupAccountName?.Trim().ToUpperInvariant(),
             [KeyRefundToWalletByDefault] = request.RefundToWalletByDefault ? "true" : "false"
         };
+
+        if (request.StoreNegativeLimit < 0)
+            return BaseResponse<string>.Fail("Hạn mức âm không được nhỏ hơn 0");
+
+        if (request.StoreNegativeLimit != null)
+            values[KeyStoreNegativeLimit] = request.StoreNegativeLimit.Value.ToString(CultureInfo.InvariantCulture);
 
         var repo = _unitOfWork.GetRepository<SystemSetting>();
         var keys = values.Keys.ToList();
@@ -386,7 +408,7 @@ public class WalletService : IWalletService
 
         var repoCustomer = _unitOfWork.GetRepository<Customer>();
         var customer = await repoCustomer.Query().AsNoTracking()
-            .Where(x => x.DeviceId == deviceId)
+            .Where(x => x.DeviceId == deviceId && x.LinkedAccountId == null)
             .OrderBy(x => x.Id)
             .FirstOrDefaultAsync();
 
@@ -422,7 +444,8 @@ public class WalletService : IWalletService
             TopupBankName = map.GetValueOrDefault(KeyTopupBankName),
             TopupAccountNumber = map.GetValueOrDefault(KeyTopupAccountNumber),
             TopupAccountName = map.GetValueOrDefault(KeyTopupAccountName),
-            RefundToWalletByDefault = map.GetValueOrDefault(KeyRefundToWalletByDefault) != "false"
+            RefundToWalletByDefault = map.GetValueOrDefault(KeyRefundToWalletByDefault) != "false",
+            StoreNegativeLimit = decimal.TryParse(map.GetValueOrDefault(KeyStoreNegativeLimit), NumberStyles.Number, CultureInfo.InvariantCulture, out var limit) ? limit : DefaultStoreNegativeLimit
         };
     }
 

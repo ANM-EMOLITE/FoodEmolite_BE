@@ -26,7 +26,7 @@ public class StoreFinanceService : IStoreFinanceService
         _activityLogService = activityLogService;
     }
 
-    public async Task ChangeBalanceAsync(string storeRefCode, StoreBalanceTransactionType type, decimal amount, long? orderId, string? note, long? actorId)
+    public async Task<bool> ChangeBalanceAsync(string storeRefCode, StoreBalanceTransactionType type, decimal amount, long? orderId, string? note, long? actorId)
     {
         var repoBalance = _unitOfWork.GetRepository<StoreBalance>();
         var now = DateTimeHelper.VnNow;
@@ -37,11 +37,24 @@ public class StoreFinanceService : IStoreFinanceService
             await _unitOfWork.SaveChangesAsync();
         }
 
-        await repoBalance.Query()
-            .Where(x => x.StoreRefCode == storeRefCode)
-            .ExecuteUpdateAsync(s => s
-                .SetProperty(x => x.Balance, x => x.Balance + amount)
-                .SetProperty(x => x.UpdatedAt, now));
+        var target = repoBalance.Query().Where(x => x.StoreRefCode == storeRefCode);
+
+        if (type == StoreBalanceTransactionType.Settlement)
+            target = target.Where(x => x.Balance + amount >= 0);
+        else if (type == StoreBalanceTransactionType.Collection)
+            target = target.Where(x => x.Balance + amount <= 0);
+        else if (type == StoreBalanceTransactionType.WalletRefund)
+        {
+            var minBalance = -((await _walletService.GetSettingsAsync()).Data?.StoreNegativeLimit ?? 0);
+            target = target.Where(x => x.Balance + amount >= minBalance);
+        }
+
+        var affected = await target.ExecuteUpdateAsync(s => s
+            .SetProperty(x => x.Balance, x => x.Balance + amount)
+            .SetProperty(x => x.UpdatedAt, now));
+
+        if (affected == 0)
+            return false;
 
         var balanceAfter = await repoBalance.Query().AsNoTracking()
             .Where(x => x.StoreRefCode == storeRefCode)
@@ -60,6 +73,7 @@ public class StoreFinanceService : IStoreFinanceService
             CreatedBy = actorId
         });
         await _unitOfWork.SaveChangesAsync();
+        return true;
     }
 
     public async Task OpenStoreOwesDebtAsync(Order order, string? note)
@@ -176,6 +190,7 @@ public class StoreFinanceService : IStoreFinanceService
             TotalWalletOrders = totals.FirstOrDefault(x => x.Type == StoreBalanceTransactionType.WalletOrder)?.Sum ?? 0,
             TotalWalletRefunds = -(totals.FirstOrDefault(x => x.Type == StoreBalanceTransactionType.WalletRefund)?.Sum ?? 0),
             TotalSettled = -(settled?.Sum ?? 0),
+            TotalCollected = totals.FirstOrDefault(x => x.Type == StoreBalanceTransactionType.Collection)?.Sum ?? 0,
             LastSettledAt = settled?.Last
         });
     }
@@ -312,7 +327,9 @@ public class StoreFinanceService : IStoreFinanceService
         {
             var wallet = await _walletService.GetWalletAsync(order.CustomerAccountId, order.CustomerId, true);
             await _walletService.CreditAsync(wallet!.Id, WalletTransactionType.Refund, debt.Amount, order.Id, null, $"Hoàn tiền đơn {order.OrderCode}");
-            await ChangeBalanceAsync(store.RefCode, StoreBalanceTransactionType.WalletRefund, -debt.Amount, order.Id, $"Hoàn ví khách đơn {order.OrderCode}", currentUserId);
+
+            if (!await ChangeBalanceAsync(store.RefCode, StoreBalanceTransactionType.WalletRefund, -debt.Amount, order.Id, $"Hoàn ví khách đơn {order.OrderCode}", currentUserId))
+                return BaseResponse<string>.Fail("Số dư cửa hàng không đủ để hoàn vào ví khách, vui lòng nộp tiền cho hệ thống hoặc trả trực tiếp cho khách");
         }
 
         await _activityLogService.LogAgentActionAsync(currentUserId, null, "RESOLVE_STORE_DEBT",
@@ -355,6 +372,8 @@ public class StoreFinanceService : IStoreFinanceService
 
         if (p?.OnlyPositive == true)
             query = query.Where(x => x.Balance > 0);
+        else if (p?.OnlyPositive == false)
+            query = query.Where(x => x.Balance < 0);
 
         var keyword = p?.Keyword?.Trim().ToLower();
         if (!string.IsNullOrWhiteSpace(keyword))
@@ -415,21 +434,34 @@ public class StoreFinanceService : IStoreFinanceService
         if (store is null)
             return BaseResponse<string>.Fail("Không tìm thấy cửa hàng");
 
-        var balance = await _unitOfWork.GetRepository<StoreBalance>().Query().AsNoTracking()
-            .Where(x => x.StoreRefCode == storeRefCode)
-            .Select(x => (decimal?)x.Balance)
-            .FirstOrDefaultAsync();
-
-        if (balance is null || request.Amount > balance)
-            return BaseResponse<string>.Fail("Số tiền quyết toán vượt quá số dư hệ thống đang nợ cửa hàng");
-
         var note = string.IsNullOrWhiteSpace(request.Note) ? null : request.Note.Trim();
-        await ChangeBalanceAsync(storeRefCode, StoreBalanceTransactionType.Settlement, -request.Amount, null, note ?? "Admin quyết toán", null);
+        if (!await ChangeBalanceAsync(storeRefCode, StoreBalanceTransactionType.Settlement, -request.Amount, null, note ?? "Admin quyết toán", null))
+            return BaseResponse<string>.Fail("Số tiền quyết toán vượt quá số dư hệ thống đang nợ cửa hàng");
 
         await _activityLogService.LogAsync("ADMIN", null, "Admin", "SETTLE_STORE_BALANCE",
             $"Quyết toán {request.Amount:N0}đ cho cửa hàng \"{store.StoreName}\"" + (note != null ? $" — {note}" : ""),
             storeRefCode, "STORE", store.Id);
 
         return BaseResponse<string>.Success(storeRefCode, "Đã ghi nhận quyết toán");
+    }
+
+    public async Task<BaseResponse<string>> CollectAsync(string storeRefCode, SettleStoreBalanceRequestDto request)
+    {
+        if (request.Amount <= 0)
+            return BaseResponse<string>.Fail("Số tiền thu phải lớn hơn 0");
+
+        var store = await _unitOfWork.GetRepository<Store>().Query().AsNoTracking().FirstOrDefaultAsync(x => x.RefCode == storeRefCode);
+        if (store is null)
+            return BaseResponse<string>.Fail("Không tìm thấy cửa hàng");
+
+        var note = string.IsNullOrWhiteSpace(request.Note) ? null : request.Note.Trim();
+        if (!await ChangeBalanceAsync(storeRefCode, StoreBalanceTransactionType.Collection, request.Amount, null, note ?? "Đại lý nộp tiền cho hệ thống", null))
+            return BaseResponse<string>.Fail("Số tiền thu vượt quá số tiền cửa hàng đang nợ hệ thống");
+
+        await _activityLogService.LogAsync("ADMIN", null, "Admin", "COLLECT_STORE_BALANCE",
+            $"Thu {request.Amount:N0}đ từ cửa hàng \"{store.StoreName}\"" + (note != null ? $" — {note}" : ""),
+            storeRefCode, "STORE", store.Id);
+
+        return BaseResponse<string>.Success(storeRefCode, "Đã ghi nhận thu tiền");
     }
 }

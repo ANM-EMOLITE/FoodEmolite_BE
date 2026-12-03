@@ -1,6 +1,7 @@
 using FoodEmolite.API.Hubs;
 using FoodEmolite.Application.DTOs.Realtime;
 using FoodEmolite.Application.Interfaces;
+using FoodEmolite.Domain.Interfaces;
 using Microsoft.AspNetCore.SignalR;
 
 namespace FoodEmolite.API.Services;
@@ -8,10 +9,14 @@ namespace FoodEmolite.API.Services;
 public class RealtimeNotificationService : IRealtimeNotificationService
 {
     private readonly IHubContext<NotificationHub> _hubContext;
+    private readonly IUnitOfWork _unitOfWork;
+    private readonly ILogger<RealtimeNotificationService> _logger;
 
-    public RealtimeNotificationService(IHubContext<NotificationHub> hubContext)
+    public RealtimeNotificationService(IHubContext<NotificationHub> hubContext, IUnitOfWork unitOfWork, ILogger<RealtimeNotificationService> logger)
     {
         _hubContext = hubContext;
+        _unitOfWork = unitOfWork;
+        _logger = logger;
     }
 
     public Task NotifyNewOrderAsync(NewOrderNotificationDto notification)
@@ -45,17 +50,28 @@ public class RealtimeNotificationService : IRealtimeNotificationService
 
         return group == null
             ? Task.CompletedTask
-            : _hubContext.Clients.Group(group).SendAsync("OrderStatusChanged", notification);
+            : SendAfterCommitAsync(group, "OrderStatusChanged", notification);
     }
+
+    private Task SendAfterCommitAsync(string group, string eventName, object payload)
+        => _unitOfWork.RunAfterCommitAsync(async () =>
+        {
+            try
+            {
+                await _hubContext.Clients.Group(group).SendAsync(eventName, payload);
+            }
+            catch (Exception ex)
+            {
+                _logger.LogWarning(ex, "Gửi realtime {EventName} thất bại", eventName);
+            }
+        });
 
     public Task SendToStoreGroupAsync(string storeRefCode, string eventName, object payload)
     {
         if (string.IsNullOrWhiteSpace(storeRefCode))
             return Task.CompletedTask;
 
-        return _hubContext.Clients
-            .Group(NotificationHub.StoreGroupName(storeRefCode))
-            .SendAsync(eventName, payload);
+        return SendAfterCommitAsync(NotificationHub.StoreGroupName(storeRefCode), eventName, payload);
     }
 
     private Task SendToPublicStoreGroupAsync(string storeRefCode, string eventName, object payload)
@@ -63,8 +79,6 @@ public class RealtimeNotificationService : IRealtimeNotificationService
         if (string.IsNullOrWhiteSpace(storeRefCode))
             return Task.CompletedTask;
 
-        return _hubContext.Clients
-            .Group(NotificationHub.PublicStoreGroupName(storeRefCode))
-            .SendAsync(eventName, payload);
+        return SendAfterCommitAsync(NotificationHub.PublicStoreGroupName(storeRefCode), eventName, payload);
     }
 }

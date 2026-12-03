@@ -125,7 +125,7 @@ public class ProfileService : IProfileService
             return BaseResponse<GuestProfileResponseDto>.Success(null);
 
         var customer = await repoCustomer.FirstOrDefaultAsync(x =>
-            x.DeviceId == deviceId);
+            x.DeviceId == deviceId && x.LinkedAccountId == null);
 
         if (customer is null)
             return BaseResponse<GuestProfileResponseDto>.Success(null);
@@ -143,7 +143,7 @@ public class ProfileService : IProfileService
         var repoCustomer = _unitOfWork.GetRepository<Customer>();
 
         var customer = await repoCustomer.FirstOrDefaultAsync(x =>
-            x.DeviceId == request.DeviceId);
+            x.DeviceId == request.DeviceId && x.LinkedAccountId == null);
 
         if (customer is null)
             return BaseResponse<GuestProfileResponseDto>.Fail("Không tìm thấy khách hàng.");
@@ -151,7 +151,6 @@ public class ProfileService : IProfileService
         customer.CustomerName = request.CustomerName.Trim();
         customer.UpdatedAt = DateTimeHelper.VnNow;
 
-        repoCustomer.Update(customer);
         await _unitOfWork.SaveChangesAsync();
 
         return BaseResponse<GuestProfileResponseDto>.Success(

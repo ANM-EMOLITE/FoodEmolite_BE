@@ -1,4 +1,5 @@
-﻿using FoodEmolite.Application.DTOs.Auth;
+﻿using FoodEmolite.API.Filters;
+using FoodEmolite.Application.DTOs.Auth;
 using FoodEmolite.Application.Interfaces;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -11,10 +12,14 @@ public class AuthController : BaseApiController
 {
     private readonly IAuthService _authService;
 
+    private readonly IGuestAccountService _guestAccountService;
+
     public AuthController(
-        IAuthService authService)
+        IAuthService authService,
+        IGuestAccountService guestAccountService)
     {
         _authService = authService;
+        _guestAccountService = guestAccountService;
     }
 
     [HttpPost("register")]
@@ -30,6 +35,21 @@ public class AuthController : BaseApiController
         var result = await _authService.LoginAsync(request);
         return Ok(result);
     }
+
+    [HttpPost("device-login")]
+    public async Task<IActionResult> DeviceLogin(DeviceLoginRequestDto request)
+        => Ok(await _authService.DeviceLoginAsync(request));
+
+    [Authorize]
+    [HttpPost("guest-sync/preview")]
+    public async Task<IActionResult> PreviewGuestSync(GuestSyncRequestDto request)
+        => Ok(await _guestAccountService.PreviewAsync(CurrentUserId!.Value, request.DeviceId));
+
+    [Authorize]
+    [Transactional]
+    [HttpPost("guest-sync")]
+    public async Task<IActionResult> SyncGuest(GuestSyncRequestDto request)
+        => Ok(await _guestAccountService.SyncAsync(CurrentUserId!.Value, request.DeviceId));
 
     [Authorize]
     [HttpPost("verify")]

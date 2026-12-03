@@ -176,7 +176,7 @@ public class PromotionService : IPromotionService
                 return BaseResponse<bool>.Success(false);
 
             var customer = await _unitOfWork.GetRepository<Customer>()
-                .FirstOrDefaultAsync(x => x.DeviceId == deviceId);
+                .FirstOrDefaultAsync(x => x.DeviceId == deviceId && x.LinkedAccountId == null);
 
             if (customer is null)
                 return BaseResponse<bool>.Success(false);

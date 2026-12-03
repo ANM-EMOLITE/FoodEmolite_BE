@@ -20,6 +20,7 @@ public class OrderController : BaseApiController
         _orderService = orderService;
     }
 
+    [Transactional]
     [HttpPost]
     public async Task<IActionResult> Create([FromBody] CreateOrderRequestDto request)
     {
@@ -29,6 +30,7 @@ public class OrderController : BaseApiController
     }
 
     [AllowAnonymous]
+    [Transactional]
     [HttpPost("guest")]
     public async Task<IActionResult> CreateGuest([FromBody] CreateGuestOrderRequestDto request)
     {
@@ -58,6 +60,7 @@ public class OrderController : BaseApiController
         return Ok(result);
     }
 
+    [Transactional]
     [HttpPut("{id}/customer-cancel")]
     public async Task<IActionResult> CancelByCustomer(long id)
     {
@@ -66,6 +69,7 @@ public class OrderController : BaseApiController
     }
 
     [AllowAnonymous]
+    [Transactional]
     [HttpPut("{id}/guest-cancel")]
     public async Task<IActionResult> CancelByGuest(long id, [FromQuery] string deviceId)
     {
@@ -102,6 +106,7 @@ public class OrderController : BaseApiController
     }
 
     [AgentValidation]
+    [Transactional]
     [HttpPut("{id}/payment-status")]
     public async Task<IActionResult> UpdatePaymentStatus(long id, [FromBody] UpdatePaymentStatusRequestDto request)
     {
@@ -117,6 +122,7 @@ public class OrderController : BaseApiController
     }
 
     [AgentValidation]
+    [Transactional]
     [HttpPut("{id}/pay-later-price")]
     public async Task<IActionResult> UpdatePayLaterPrice(long id, [FromBody] UpdatePayLaterPriceRequestDto request)
     {
@@ -133,6 +139,7 @@ public class OrderController : BaseApiController
     }
 
     [AgentValidation]
+    [Transactional]
     [HttpPut("{id}/cancel")]
     public async Task<IActionResult> CancelOrders(long id, [FromQuery] bool refundToWallet = false)
     {

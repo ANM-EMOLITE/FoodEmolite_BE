@@ -81,4 +81,7 @@ public class SystemSettingsDto
     public string? TopupAccountNumber { get; set; }
     public string? TopupAccountName { get; set; }
     public bool RefundToWalletByDefault { get; set; } = true;
+
+    /// <summary>Số dư cửa hàng được âm tối đa khi hoàn tiền vào ví khách; null = giữ nguyên giá trị đang lưu.</summary>
+    public decimal? StoreNegativeLimit { get; set; }
 }

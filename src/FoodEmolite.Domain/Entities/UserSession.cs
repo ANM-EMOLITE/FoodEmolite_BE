@@ -16,9 +16,6 @@ public class UserSession : BaseEntity
     [Column("refresh_token")]
     public string RefreshToken { get; set; }
 
-    [Column("ip_address")]
-    public string? IpAddress { get; set; }
-
     [Column("user_agent")]
     public string? UserAgent { get; set; }
 

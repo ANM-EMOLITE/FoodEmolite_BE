@@ -20,6 +20,7 @@ public class StoreBalanceSummaryDto
     public decimal TotalWalletOrders { get; set; }
     public decimal TotalWalletRefunds { get; set; }
     public decimal TotalSettled { get; set; }
+    public decimal TotalCollected { get; set; }
     public DateTime? LastSettledAt { get; set; }
 }
 
@@ -32,7 +33,7 @@ public class StoreBalanceTransactionSearchRequest
 public class AdminStoreBalanceSearchRequest
 {
     public string? Keyword { get; set; }
-    /// <summary>true: chỉ cửa hàng hệ thống đang nợ (số dư > 0).</summary>
+    /// <summary>true: hệ thống đang nợ cửa hàng (số dư dương); false: cửa hàng đang nợ hệ thống (số dư âm).</summary>
     public bool? OnlyPositive { get; set; }
 }
 

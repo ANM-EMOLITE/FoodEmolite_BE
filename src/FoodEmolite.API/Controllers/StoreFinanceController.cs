@@ -36,6 +36,7 @@ public class StoreFinanceController : BaseApiController
     public async Task<IActionResult> GetDebtSummary()
         => Ok(await _storeFinanceService.GetMyDebtSummaryAsync(CurrentUserId!.Value));
 
+    [Transactional]
     [HttpPut("debts/{id}/resolve")]
     public async Task<IActionResult> ResolveStoreDebt(long id, [FromBody] ResolveStoreDebtRequestDto request)
         => Ok(await _storeFinanceService.ResolveStoreOwesAsync(CurrentUserId!.Value, id, request));

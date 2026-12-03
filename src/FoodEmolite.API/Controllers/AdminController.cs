@@ -1,3 +1,4 @@
+using FoodEmolite.API.Filters;
 using FoodEmolite.Application.DTOs.ActivityLog;
 using FoodEmolite.Application.DTOs.Admin;
 using FoodEmolite.Application.DTOs.Auth;
@@ -10,13 +11,12 @@ using FoodEmolite.Application.DTOs.Wallet;
 using FoodEmolite.Application.ExternalService.Interfaces;
 using FoodEmolite.Application.Interfaces;
 using FoodEmolite.Shared.Entities;
-using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
 namespace FoodEmolite.API.Controllers;
 
 [ApiController]
-[AllowAnonymous]
+[AdminValidation]
 [Route("api/admin")]
 public class AdminController : ControllerBase
 {
@@ -39,18 +39,26 @@ public class AdminController : ControllerBase
     public async Task<IActionResult> SearchStoreBalanceTransactions([FromBody] BaseSearchRequest<StoreBalanceTransactionSearchRequest> request)
         => Ok(await _storeFinanceService.SearchStoreBalanceTransactionsAsync(request));
 
+    [Transactional]
     [HttpPost("store-balances/{storeRefCode}/settle")]
     public async Task<IActionResult> SettleStoreBalance(string storeRefCode, [FromBody] SettleStoreBalanceRequestDto request)
         => Ok(await _storeFinanceService.SettleAsync(storeRefCode, request));
+
+    [Transactional]
+    [HttpPost("store-balances/{storeRefCode}/collect")]
+    public async Task<IActionResult> CollectStoreBalance(string storeRefCode, [FromBody] SettleStoreBalanceRequestDto request)
+        => Ok(await _storeFinanceService.CollectAsync(storeRefCode, request));
 
     [HttpPost("wallet-topups/search")]
     public async Task<IActionResult> SearchWalletTopups([FromBody] BaseSearchRequest<AdminWalletTopupSearchRequest> request)
         => Ok(await _walletService.SearchTopupsAsync(request));
 
+    [Transactional]
     [HttpPut("wallet-topups/{id}/approve")]
     public async Task<IActionResult> ApproveWalletTopup(long id)
         => Ok(await _walletService.ApproveTopupAsync(id));
 
+    [Transactional]
     [HttpPut("wallet-topups/{id}/reject")]
     public async Task<IActionResult> RejectWalletTopup(long id, [FromBody] RejectWalletTopupRequestDto request)
         => Ok(await _walletService.RejectTopupAsync(id, request.Note));
