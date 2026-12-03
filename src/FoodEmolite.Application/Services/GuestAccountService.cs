@@ -99,6 +99,12 @@ public class GuestAccountService : IGuestAccountService
                 .SetProperty(x => x.CustomerId, (long?)null)
                 .SetProperty(x => x.UpdatedAt, now));
 
+        await _unitOfWork.GetRepository<PaymentVoucher>().Query()
+            .Where(x => x.CustomerAccountId == null && customerIds.Contains(x.CustomerId))
+            .ExecuteUpdateAsync(s => s
+                .SetProperty(x => x.CustomerAccountId, accountId)
+                .SetProperty(x => x.CustomerId, (long?)null));
+
         await _unitOfWork.GetRepository<PromotionRedemption>().Query()
             .Where(x => x.CustomerAccountId == null && customerIds.Contains(x.CustomerId))
             .ExecuteUpdateAsync(s => s

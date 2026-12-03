@@ -55,7 +55,17 @@ public class OrderDebtConfiguration : IEntityTypeConfiguration<OrderDebt>
     }
 }
 
-public class SystemSettingConfiguration : IEntityTypeConfiguration<SystemSetting>
+public class PaymentVoucherConfiguration : IEntityTypeConfiguration<PaymentVoucher>
+{
+    public void Configure(EntityTypeBuilder<PaymentVoucher> builder)
+    {
+        builder.HasIndex(x => x.Code).IsUnique();
+        builder.HasIndex(x => new { x.StoreRefCode, x.CreatedAt });
+        builder.HasIndex(x => x.OrderId);
+    }
+}
+
+public class SystemSettingConfiguration: IEntityTypeConfiguration<SystemSetting>
 {
     public void Configure(EntityTypeBuilder<SystemSetting> builder)
     {

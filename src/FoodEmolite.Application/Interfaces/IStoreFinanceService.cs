@@ -9,8 +9,11 @@ namespace FoodEmolite.Application.Interfaces;
 /// <summary>Số dư quyết toán của cửa hàng (tiền đơn trả bằng ví) và ghi nợ theo đơn.</summary>
 public interface IStoreFinanceService
 {
-    /// <summary>False khi quyết toán/thu tiền vượt quá số dư hiện tại hoặc hoàn ví vượt hạn mức âm; các loại khác luôn thành công.</summary>
+    /// <summary>False khi quyết toán/thu tiền vượt quá số dư hiện tại hoặc hoàn/chi vào ví khách vượt hạn mức âm; các loại khác luôn thành công.</summary>
     Task<bool> ChangeBalanceAsync(string storeRefCode, StoreBalanceTransactionType type, decimal amount, long? orderId, string? note, long? actorId);
+
+    /// <summary>Tiền cửa hàng từng hoàn/chi vào ví khách, trừ các đơn tại quầy đã trừ ví; âm nghĩa là trừ quá số đã đưa.</summary>
+    Task<decimal> GetWalletRemainingAsync(long walletId, string storeRefCode, long? accountId, long? customerId);
 
     Task OpenStoreOwesDebtAsync(Order order, string? note);
 

@@ -1356,6 +1356,15 @@ public class OrderService : IOrderService
 
         await _unitOfWork.SaveChangesAsync();
 
+        var cancelledAt = DateTimeHelper.VnNow;
+        await _unitOfWork.GetRepository<PaymentVoucher>().Query()
+            .Where(x => x.OrderId == order.Id && x.Type == PaymentVoucherType.Receipt && x.Status == PaymentVoucherStatus.Completed)
+            .ExecuteUpdateAsync(s => s
+                .SetProperty(x => x.Status, PaymentVoucherStatus.Cancelled)
+                .SetProperty(x => x.CancelledAt, cancelledAt)
+                .SetProperty(x => x.UpdatedAt, cancelledAt)
+                .SetProperty(x => x.UpdatedBy, currentUserId));
+
         var refundedToWallet = false;
 
         if (refundToWallet && wasPaid && CanRefundToWallet(order))
@@ -1457,17 +1466,6 @@ public class OrderService : IOrderService
             : (account.Id, null, await GetCustomerDisplayNameAsync(account.Id), await _walletService.GetWalletAsync(account.Id, null, false));
     }
 
-    /// <summary>Tiền cửa hàng từng hoàn vào ví khách, trừ các đơn tại quầy đã trừ ví; âm nghĩa là trừ quá số đã hoàn.</summary>
-    private async Task<decimal> GetRefundedRemainingAsync(long walletId, string storeRefCode)
-        => await (
-            from transaction in _unitOfWork.GetRepository<WalletTransaction>().Query().AsNoTracking()
-            join o in _unitOfWork.GetRepository<Order>().Query().AsNoTracking() on transaction.OrderId equals o.Id
-            where transaction.WalletId == walletId
-                && o.StoreRefCode == storeRefCode
-                && (transaction.Type == WalletTransactionType.Refund
-                    || (transaction.Type == WalletTransactionType.Payment && o.OrderSource == OrderSource.Pos))
-            select transaction.Amount).SumAsync();
-
     private IQueryable<Order> ChargeableOrders(string storeRefCode)
         => _unitOfWork.GetRepository<Order>().Query()
             .Where(x => x.StoreRefCode == storeRefCode
@@ -1489,7 +1487,7 @@ public class OrderService : IOrderService
         if (target.Wallet is null || target.AccountId == currentUserId)
             return BaseResponse<WalletChargeInfoDto>.Success(new WalletChargeInfoDto());
 
-        var remaining = Math.Max(0, await GetRefundedRemainingAsync(target.Wallet.Id, store.RefCode));
+        var remaining = Math.Max(0, await _storeFinanceService.GetWalletRemainingAsync(target.Wallet.Id, store.RefCode, target.AccountId, target.CustomerId));
 
         var info = new WalletChargeInfoDto
         {
@@ -1561,8 +1559,8 @@ public class OrderService : IOrderService
         if (await _walletService.TryDebitAsync(target.Wallet.Id, order.TotalAmount, order.Id, $"Thanh toán đơn đặt hộ {order.OrderCode}") is null)
             return BaseResponse<string>.Fail("Số dư ví của khách không đủ để trừ đơn này");
 
-        if (await GetRefundedRemainingAsync(target.Wallet.Id, store.RefCode) < 0)
-            return BaseResponse<string>.Fail("Đơn vượt quá số tiền cửa hàng đã hoàn vào ví khách");
+        if (await _storeFinanceService.GetWalletRemainingAsync(target.Wallet.Id, store.RefCode, target.AccountId, target.CustomerId) < 0)
+            return BaseResponse<string>.Fail("Đơn vượt quá số tiền cửa hàng đã hoàn hoặc chi vào ví khách");
 
         await _storeFinanceService.ChangeBalanceAsync(store.RefCode, StoreBalanceTransactionType.WalletOrder, order.TotalAmount, order.Id, $"Trừ ví khách đơn đặt hộ {order.OrderCode}", currentUserId);
 
@@ -1575,6 +1573,20 @@ public class OrderService : IOrderService
         order.UpdatedBy = currentUserId;
 
         _unitOfWork.GetRepository<Order>().Update(order);
+
+        await _unitOfWork.GetRepository<PaymentVoucher>().AddAsync(new PaymentVoucher
+        {
+            Code = PaymentVoucherService.GenerateCode(PaymentVoucherType.Receipt),
+            StoreRefCode = store.RefCode,
+            Type = PaymentVoucherType.Receipt,
+            CustomerAccountId = target.AccountId,
+            CustomerId = target.CustomerId,
+            OrderId = order.Id,
+            Amount = order.TotalAmount,
+            Reason = "Trừ ví đơn đặt hộ",
+            CreatedAt = DateTimeHelper.VnNow,
+            CreatedBy = currentUserId
+        });
 
         await _unitOfWork.GetRepository<OrderHistory>().AddAsync(new OrderHistory
         {

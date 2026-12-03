@@ -43,7 +43,7 @@ public class StoreFinanceService : IStoreFinanceService
             target = target.Where(x => x.Balance + amount >= 0);
         else if (type == StoreBalanceTransactionType.Collection)
             target = target.Where(x => x.Balance + amount <= 0);
-        else if (type == StoreBalanceTransactionType.WalletRefund)
+        else if (type == StoreBalanceTransactionType.WalletRefund || (type == StoreBalanceTransactionType.PaymentVoucher && amount < 0))
         {
             var minBalance = -((await _walletService.GetSettingsAsync()).Data?.StoreNegativeLimit ?? 0);
             target = target.Where(x => x.Balance + amount >= minBalance);
@@ -74,6 +74,27 @@ public class StoreFinanceService : IStoreFinanceService
         });
         await _unitOfWork.SaveChangesAsync();
         return true;
+    }
+
+    public async Task<decimal> GetWalletRemainingAsync(long walletId, string storeRefCode, long? accountId, long? customerId)
+    {
+        var refunded = await (
+            from transaction in _unitOfWork.GetRepository<WalletTransaction>().Query().AsNoTracking()
+            join o in _unitOfWork.GetRepository<Order>().Query().AsNoTracking() on transaction.OrderId equals o.Id
+            where transaction.WalletId == walletId
+                && o.StoreRefCode == storeRefCode
+                && (transaction.Type == WalletTransactionType.Refund
+                    || (transaction.Type == WalletTransactionType.Payment && o.OrderSource == OrderSource.Pos))
+            select transaction.Amount).SumAsync();
+
+        var paidOut = await _unitOfWork.GetRepository<PaymentVoucher>().Query().AsNoTracking()
+            .Where(x => x.StoreRefCode == storeRefCode
+                        && x.Type == PaymentVoucherType.Payment
+                        && x.Status == PaymentVoucherStatus.Completed
+                        && (accountId != null ? x.CustomerAccountId == accountId : x.CustomerAccountId == null && x.CustomerId == customerId))
+            .SumAsync(x => x.Amount);
+
+        return refunded + paidOut;
     }
 
     public async Task OpenStoreOwesDebtAsync(Order order, string? note)

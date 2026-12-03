@@ -8,5 +8,6 @@ public enum WalletTransactionType : short
 {
     Topup = 1,
     Refund = 2,
-    Payment = 3
+    Payment = 3,
+    PaymentVoucher = 4
 }

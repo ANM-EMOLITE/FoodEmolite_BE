@@ -357,7 +357,7 @@ public class WalletService : IWalletService
         await AddTransactionAsync(walletId, type, amount, orderId, topupRequestId, note);
     }
 
-    public async Task<long?> TryDebitAsync(long walletId, decimal amount, long? orderId, string? note)
+    public async Task<long?> TryDebitAsync(long walletId, decimal amount, long? orderId, string? note, WalletTransactionType type = WalletTransactionType.Payment)
     {
         var repoWallet = _unitOfWork.GetRepository<Wallet>();
         var now = DateTimeHelper.VnNow;
@@ -371,7 +371,7 @@ public class WalletService : IWalletService
         if (affected == 0)
             return null;
 
-        return await AddTransactionAsync(walletId, WalletTransactionType.Payment, -amount, orderId, null, note);
+        return await AddTransactionAsync(walletId, type, -amount, orderId, null, note);
     }
 
     private async Task<long> AddTransactionAsync(long walletId, WalletTransactionType type, decimal amount, long? orderId, long? topupRequestId, string? note)

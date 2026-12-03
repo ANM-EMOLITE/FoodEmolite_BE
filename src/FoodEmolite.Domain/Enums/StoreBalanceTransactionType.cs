@@ -9,5 +9,6 @@ public enum StoreBalanceTransactionType : short
     WalletOrder = 1,
     WalletRefund = 2,
     Settlement = 3,
-    Collection = 4
+    Collection = 4,
+    PaymentVoucher = 5
 }

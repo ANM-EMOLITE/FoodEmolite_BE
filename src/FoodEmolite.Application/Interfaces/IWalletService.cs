@@ -33,5 +33,5 @@ public interface IWalletService
     Task CreditAsync(long walletId, WalletTransactionType type, decimal amount, long? orderId, long? topupRequestId, string? note);
 
     /// <summary>Trừ tiền nguyên tử nếu đủ số dư; trả id giao dịch, null nếu không đủ.</summary>
-    Task<long?> TryDebitAsync(long walletId, decimal amount, long? orderId, string? note);
+    Task<long?> TryDebitAsync(long walletId, decimal amount, long? orderId, string? note, WalletTransactionType type = WalletTransactionType.Payment);
 }
