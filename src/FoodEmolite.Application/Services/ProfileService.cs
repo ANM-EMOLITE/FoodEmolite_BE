@@ -197,7 +197,11 @@ public class ProfileService : IProfileService
             return BaseResponse<StorePaymentInfoResponseDto>.Fail("Bank account not found");
 
         var accountName = Uri.EscapeDataString(bankAccount.AccountHolderName ?? "");
-        var addInfo = Uri.EscapeDataString(order.OrderCode);
+        // SePay chỉ nhận được giao dịch VietinBank khi nội dung bắt đầu bằng SEVQR
+        var content = bankAccount.BankCode == "ICB" && await _unitOfWork.GetRepository<SePayLink>().AnyAsync(x => x.StoreRefCode == store.RefCode)
+            ? $"SEVQR {order.OrderCode}"
+            : order.OrderCode;
+        var addInfo = Uri.EscapeDataString(content);
         var amount = Math.Round(order.TotalAmount, 0);
 
         var vietQrUrl =
@@ -214,6 +218,7 @@ public class ProfileService : IProfileService
                 BankCode = bankAccount.BankCode,
                 AccountNumber = bankAccount.AccountNumber,
                 AccountHolderName = bankAccount.AccountHolderName,
+                TransferContent = content,
                 Amount = order.TotalAmount,
                 VietQrUrl = vietQrUrl
             });

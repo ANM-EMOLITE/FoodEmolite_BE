@@ -1223,6 +1223,64 @@ public class OrderService : IOrderService
         return BaseResponse<string>.Success("Update payment status successfully");
     }
 
+    public async Task<BaseResponse<string>> ConfirmBankTransferAsync(long orderId, decimal amount)
+    {
+        var repoOrder = _unitOfWork.GetRepository<Order>();
+        var order = await repoOrder.FirstOrDefaultAsync(x => x.Id == orderId && !x.IsDelete);
+
+        if (order is null)
+            return BaseResponse<string>.Fail("Không tìm thấy đơn");
+
+        if (order.OrderStatus == OrderStatus.Cancelled || order.OrderStatus == OrderStatus.Refunded)
+            return BaseResponse<string>.Fail("Đơn đã huỷ");
+
+        if (order.OrderStatus != OrderStatus.Unpaid)
+            return BaseResponse<string>.Fail("Đơn đã thanh toán trước đó");
+
+        if (order.PaymentMethod != "BANK_TRANSFER")
+            return BaseResponse<string>.Fail("Đơn không thanh toán chuyển khoản");
+
+        if (Math.Round(order.TotalAmount, 0) != amount)
+            return BaseResponse<string>.Fail($"Sai số tiền, đơn cần {order.TotalAmount:N0}đ");
+
+        if (!await LockOrderAsync(order))
+            return BaseResponse<string>.Fail(OrderChangedMessage);
+
+        const string note = "Tự xác nhận từ biến động số dư ngân hàng";
+
+        order.OrderStatus = OrderStatus.Paid;
+        order.UpdatedAt = DateTimeHelper.VnNow;
+        repoOrder.Update(order);
+
+        await _unitOfWork.GetRepository<OrderHistory>().AddAsync(new OrderHistory
+        {
+            OrderId = order.Id,
+            OldStatus = OrderStatus.Unpaid,
+            NewStatus = OrderStatus.Paid,
+            ChangedNote = note,
+            CreatedAt = DateTimeHelper.VnNow
+        });
+
+        await _unitOfWork.SaveChangesAsync();
+        await NotifyCustomerOrderChangedAsync(order);
+
+        await _realtimeNotificationService.SendToStoreGroupAsync(order.StoreRefCode!, "OrderPaid", new OrderStatusChangedDto
+        {
+            OrderId = order.Id,
+            OrderCode = order.OrderCode,
+            OrderStatus = order.OrderStatus,
+            TotalAmount = order.TotalAmount
+        });
+
+        await _activityLogService.LogAsync("System", null, "Hệ thống", "CONFIRM_PAYMENT",
+            $"{note} cho đơn hàng \"{order.OrderCode}\", tổng tiền {order.TotalAmount:N0}đ",
+            order.StoreRefCode, targetType: "ORDER", targetId: order.Id);
+
+        await _storeFinanceService.ResolveCustomerOwesAsync(order, null);
+
+        return BaseResponse<string>.Success("OK");
+    }
+
     public async Task<BaseResponse<string>> UpdatePayLaterPriceAsync(long id, long currentUserId, UpdatePayLaterPriceRequestDto request)
     {
         var repoOrder = _unitOfWork.GetRepository<Order>();

@@ -26,6 +26,8 @@ namespace FoodEmolite.Application.DTOs.Profile
 
         public decimal Amount { get; set; }
 
+        public string TransferContent { get; set; }
+
         public string VietQrUrl { get; set; }
     }
 }

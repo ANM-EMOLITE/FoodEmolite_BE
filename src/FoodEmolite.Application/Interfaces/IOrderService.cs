@@ -20,6 +20,9 @@ public interface IOrderService
 
     Task<BaseTableResponse<OrderResponseDto>> GetByStoreRefCodeAsync(long currentUserId, BaseSearchRequest<OrderSearchRequest> request);
 
+    /// <summary>Ngân hàng báo nhận tiền đúng mã đơn: đúng số tiền và đơn chuyển khoản chưa thanh toán thì xác nhận.</summary>
+    Task<BaseResponse<string>> ConfirmBankTransferAsync(long orderId, decimal amount);
+
     Task<BaseResponse<string>> UpdatePaymentStatusAsync(long id, long currentUserId, string refCode, UpdatePaymentStatusRequestDto request);
 
     Task<BaseResponse<string>> UpdatePayLaterPriceAsync(long id, long currentUserId, UpdatePayLaterPriceRequestDto request);

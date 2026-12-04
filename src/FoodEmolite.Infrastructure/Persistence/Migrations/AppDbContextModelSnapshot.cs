@@ -1636,6 +1636,153 @@ namespace FoodEmolite.Infrastructure.Persistence.Migrations
                     b.ToTable("promotion_redemptions", "food_emolite");
                 });
 
+            modelBuilder.Entity("FoodEmolite.Domain.Entities.SePayLink", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint")
+                        .HasColumnName("id");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
+
+                    b.Property<string>("ApiKey")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("api_key");
+
+                    b.Property<string>("ApiToken")
+                        .HasColumnType("text")
+                        .HasColumnName("api_token");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp without time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<long?>("CreatedBy")
+                        .HasColumnType("bigint")
+                        .HasColumnName("created_by");
+
+                    b.Property<DateTime?>("LastReceivedAt")
+                        .HasColumnType("timestamp without time zone")
+                        .HasColumnName("last_received_at");
+
+                    b.Property<string>("RefCode")
+                        .HasColumnType("text")
+                        .HasColumnName("ref_code");
+
+                    b.Property<string>("StoreRefCode")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("store_ref_code");
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("timestamp without time zone")
+                        .HasColumnName("updated_at");
+
+                    b.Property<long?>("UpdatedBy")
+                        .HasColumnType("bigint")
+                        .HasColumnName("updated_by");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ApiKey")
+                        .IsUnique();
+
+                    b.HasIndex("StoreRefCode")
+                        .IsUnique();
+
+                    b.ToTable("sepay_links", "food_emolite");
+                });
+
+            modelBuilder.Entity("FoodEmolite.Domain.Entities.SePayTransaction", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint")
+                        .HasColumnName("id");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
+
+                    b.Property<string>("AccountNumber")
+                        .HasColumnType("text")
+                        .HasColumnName("account_number");
+
+                    b.Property<decimal>("Amount")
+                        .HasColumnType("numeric(18,2)")
+                        .HasColumnName("amount");
+
+                    b.Property<string>("Content")
+                        .HasColumnType("text")
+                        .HasColumnName("content");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp without time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<long?>("CreatedBy")
+                        .HasColumnType("bigint")
+                        .HasColumnName("created_by");
+
+                    b.Property<string>("Gateway")
+                        .HasColumnType("text")
+                        .HasColumnName("gateway");
+
+                    b.Property<string>("Note")
+                        .HasColumnType("text")
+                        .HasColumnName("note");
+
+                    b.Property<long?>("OrderId")
+                        .HasColumnType("bigint")
+                        .HasColumnName("order_id");
+
+                    b.Property<string>("RawData")
+                        .HasColumnType("text")
+                        .HasColumnName("raw_data");
+
+                    b.Property<string>("RefCode")
+                        .HasColumnType("text")
+                        .HasColumnName("ref_code");
+
+                    b.Property<string>("ReferenceCode")
+                        .HasColumnType("text")
+                        .HasColumnName("reference_code");
+
+                    b.Property<short>("Status")
+                        .HasColumnType("smallint")
+                        .HasColumnName("status");
+
+                    b.Property<string>("StoreRefCode")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("store_ref_code");
+
+                    b.Property<DateTime>("TransactionDate")
+                        .HasColumnType("timestamp without time zone")
+                        .HasColumnName("transaction_date");
+
+                    b.Property<string>("TransactionId")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("transaction_id");
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("timestamp without time zone")
+                        .HasColumnName("updated_at");
+
+                    b.Property<long?>("UpdatedBy")
+                        .HasColumnType("bigint")
+                        .HasColumnName("updated_by");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("StoreRefCode", "Status");
+
+                    b.HasIndex("StoreRefCode", "TransactionId")
+                        .IsUnique();
+
+                    b.ToTable("sepay_transactions", "food_emolite");
+                });
+
             modelBuilder.Entity("FoodEmolite.Domain.Entities.Store", b =>
                 {
                     b.Property<long>("Id")
