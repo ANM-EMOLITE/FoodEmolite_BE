@@ -1254,6 +1254,7 @@ public class OrderService : IOrderService
 
         await _unitOfWork.GetRepository<OrderHistory>().AddAsync(new OrderHistory
         {
+            RefCode = order.RefCode,
             OrderId = order.Id,
             OldStatus = OrderStatus.Unpaid,
             NewStatus = OrderStatus.Paid,

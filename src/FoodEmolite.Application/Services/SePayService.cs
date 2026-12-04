@@ -287,8 +287,19 @@ public class SePayService : ISePayService
         if (!string.Equals(notification.TransferType, "in", StringComparison.OrdinalIgnoreCase) || notification.Amount <= 0)
             return;
 
-        if (await repoTransaction.AnyAsync(x => x.StoreRefCode == storeRefCode && x.TransactionId == notification.TransactionId))
+        var existing = await repoTransaction.Query().AsNoTracking()
+            .Where(x => x.StoreRefCode == storeRefCode && x.TransactionId == notification.TransactionId)
+            .Select(x => new { x.Id, x.OrderId, x.Status })
+            .FirstOrDefaultAsync();
+
+        if (existing != null)
+        {
+            // SePay gọi lại giao dịch chưa khớp được đơn thì thử xác nhận lần nữa
+            if (existing.Status == SePayTransactionStatus.Unmatched && existing.OrderId != null)
+                await ConfirmOrderAsync(existing.Id, existing.OrderId.Value, notification);
+
             return;
+        }
 
         var normalized = Regex.Replace(notification.Content ?? string.Empty, "[^A-Za-z0-9]", "").ToUpperInvariant();
         var codes = Regex.Matches(normalized, @"(?=(EMF\d{12}[A-Z0-9]{4}))").Select(x => x.Groups[1].Value).Distinct().ToList();
@@ -332,19 +343,24 @@ public class SePayService : ISePayService
             return;
         }
 
-        if (order is null)
-            return;
+        if (order != null)
+            await ConfirmOrderAsync(transaction.Id, order.Id, notification);
+    }
+
+    private async Task ConfirmOrderAsync(long transactionId, long orderId, SePayNotificationDto notification)
+    {
+        var repoTransaction = _unitOfWork.GetRepository<SePayTransaction>();
 
         try
         {
             await _unitOfWork.BeginTransactionAsync();
 
-            var result = await _orderService.ConfirmBankTransferAsync(order.Id, notification.Amount);
+            var result = await _orderService.ConfirmBankTransferAsync(orderId, notification.Amount);
 
             if (!result.IsSuccess)
                 await _unitOfWork.RollbackAsync();
 
-            await repoTransaction.Query().Where(x => x.Id == transaction.Id).ExecuteUpdateAsync(s => s
+            await repoTransaction.Query().Where(x => x.Id == transactionId && x.Status == SePayTransactionStatus.Unmatched).ExecuteUpdateAsync(s => s
                 .SetProperty(x => x.Status, result.IsSuccess ? SePayTransactionStatus.Matched : SePayTransactionStatus.Unmatched)
                 .SetProperty(x => x.Note, result.IsSuccess ? null : result.Message));
 
@@ -353,8 +369,13 @@ public class SePayService : ISePayService
         }
         catch (Exception ex)
         {
-            _logger.LogError(ex, "Không tự xác nhận được đơn {OrderCode} từ giao dịch {TransactionId}", order.OrderCode, notification.TransactionId);
+            _logger.LogError(ex, "Không tự xác nhận được đơn {OrderId} từ giao dịch {TransactionId}", orderId, notification.TransactionId);
             await _unitOfWork.RollbackAsync();
+
+            var message = ex.GetBaseException().Message;
+            var note = "Lỗi khi xác nhận: " + (message.Length > 300 ? message[..300] : message);
+            await repoTransaction.Query().Where(x => x.Id == transactionId && x.Status == SePayTransactionStatus.Unmatched).ExecuteUpdateAsync(s => s
+                .SetProperty(x => x.Note, note));
         }
     }
 }
