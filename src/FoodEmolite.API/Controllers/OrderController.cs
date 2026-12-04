@@ -24,7 +24,7 @@ public class OrderController : BaseApiController
     [HttpPost]
     public async Task<IActionResult> Create([FromBody] CreateOrderRequestDto request)
     {
-        var result = await _orderService.CreateAsync(CurrentUserId!.Value, CurrentUserRefCode , request);
+        var result = await _orderService.CreateAsync(CurrentUserId!.Value, CurrentUserRefCode, request);
 
         return Ok(result);
     }
@@ -51,6 +51,15 @@ public class OrderController : BaseApiController
 
         return Ok(result);
     }
+
+    [HttpGet("my/summary")]
+    public async Task<IActionResult> GetMyOrderSummary()
+        => Ok(await _orderService.GetMyOrderSummaryAsync(CurrentUserId!.Value));
+
+    [AllowAnonymous]
+    [HttpGet("guest/my/summary")]
+    public async Task<IActionResult> GetGuestOrderSummary([FromQuery] string deviceId)
+        => Ok(await _orderService.GetGuestOrderSummaryAsync(deviceId));
 
     [AllowAnonymous]
     [HttpGet("guest/my")]

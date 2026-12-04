@@ -13,5 +13,6 @@ namespace FoodEmolite.Application.DTOs.StoreFood
         public int PageSize { get; set; } = 10;
         public long? StoreFoodCategoryId { get; set; }
         public bool? IsAvailable { get; set; }
+        public string? Keyword { get; set; }
     }
 }

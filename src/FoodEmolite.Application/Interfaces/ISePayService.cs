@@ -20,6 +20,9 @@ public interface ISePayService
 
     Task<BaseResponse<string>> MarkHandledAsync(long currentUserId, long id);
 
+    /// <summary>Lấy lịch sử tiền vào từ SePay, lưu các giao dịch chưa có, không tự xác nhận đơn.</summary>
+    Task<BaseResponse<int>> SyncTransactionsAsync(long currentUserId, SyncSePayTransactionsRequestDto request);
+
     /// <summary>Cửa hàng ứng với header Authorization của webhook, sai khoá thì null.</summary>
     Task<string?> GetStoreByAuthorizationAsync(string? authorization);
 

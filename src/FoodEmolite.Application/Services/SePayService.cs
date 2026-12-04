@@ -264,6 +264,94 @@ public class SePayService : ISePayService
             : BaseResponse<string>.Success("OK", "Đã đánh dấu đã xử lý");
     }
 
+    public async Task<BaseResponse<int>> SyncTransactionsAsync(long currentUserId, SyncSePayTransactionsRequestDto request)
+    {
+        var store = await _unitOfWork.GetOwnedStoreAsync(currentUserId);
+        if (store is null)
+            return BaseResponse<int>.Fail("Store not found");
+
+        var link = await _unitOfWork.GetRepository<SePayLink>().Query().AsNoTracking().FirstOrDefaultAsync(x => x.StoreRefCode == store.RefCode);
+        if (link?.ApiToken is null)
+            return BaseResponse<int>.Fail("Chưa có API Token SePay, thêm token trong Cài đặt SePay để đồng bộ");
+
+        var toDate = (request.ToDate ?? DateTimeHelper.VnNow).Date;
+        var fromDate = (request.FromDate ?? toDate.AddDays(-30)).Date;
+        if (fromDate > toDate)
+            return BaseResponse<int>.Fail("Khoảng thời gian không hợp lệ");
+        if ((toDate - fromDate).TotalDays > 366)
+            return BaseResponse<int>.Fail("Chỉ đồng bộ tối đa 1 năm mỗi lần");
+
+        List<SePayTransactionDto> remote;
+        try
+        {
+            remote = await _sePayClient.GetTransactionsAsync(SecretProtector.Unprotect(link.ApiToken, _configuration["Jwt:SecretKey"]!), fromDate, toDate);
+        }
+        catch (SePayException ex)
+        {
+            return BaseResponse<int>.Fail(ex.Message);
+        }
+
+        remote = remote.Where(x => x.Amount > 0 && !string.IsNullOrEmpty(x.TransactionId)).DistinctBy(x => x.TransactionId).ToList();
+
+        var repoTransaction = _unitOfWork.GetRepository<SePayTransaction>();
+        var ids = remote.Select(x => x.TransactionId).ToList();
+        var existing = (await repoTransaction.Query().AsNoTracking()
+            .Where(x => x.StoreRefCode == store.RefCode && ids.Contains(x.TransactionId))
+            .Select(x => x.TransactionId)
+            .ToListAsync()).ToHashSet();
+
+        remote = remote.Where(x => !existing.Contains(x.TransactionId)).ToList();
+        if (remote.Count == 0)
+            return BaseResponse<int>.Success(0, "Không có giao dịch mới");
+
+        var codesByTransaction = remote.ToDictionary(x => x.TransactionId, x =>
+        {
+            var normalized = Regex.Replace(x.Content ?? string.Empty, "[^A-Za-z0-9]", "").ToUpperInvariant();
+            return Regex.Matches(normalized, @"(?=(EMF\d{12}[A-Z0-9]{4}))").Select(m => m.Groups[1].Value).Distinct().ToList();
+        });
+        var allCodes = codesByTransaction.Values.SelectMany(x => x).Distinct().ToList();
+        var orders = allCodes.Count == 0
+            ? new Dictionary<string, long>()
+            : (await _unitOfWork.GetRepository<Order>().Query().AsNoTracking()
+                .Where(x => x.StoreRefCode == store.RefCode && !x.IsDelete && allCodes.Contains(x.OrderCode.Replace("-", "").ToUpper()))
+                .Select(x => new { Code = x.OrderCode.Replace("-", "").ToUpper(), x.Id })
+                .ToListAsync())
+                .GroupBy(x => x.Code).Where(g => g.Count() == 1).ToDictionary(g => g.Key, g => g.First().Id);
+
+        foreach (var item in remote)
+        {
+            var matched = codesByTransaction[item.TransactionId].Where(orders.ContainsKey).Select(c => orders[c]).Distinct().ToList();
+
+            await repoTransaction.AddAsync(new SePayTransaction
+            {
+                StoreRefCode = store.RefCode,
+                TransactionId = item.TransactionId,
+                Gateway = item.Gateway,
+                AccountNumber = item.AccountNumber,
+                Amount = item.Amount,
+                Content = item.Content,
+                ReferenceCode = item.ReferenceCode,
+                TransactionDate = DateTime.SpecifyKind(item.TransactionDate, DateTimeKind.Unspecified),
+                OrderId = matched.Count == 1 ? matched[0] : null,
+                Status = SePayTransactionStatus.Unmatched,
+                Note = "Đồng bộ từ SePay, chưa tự xác nhận đơn"
+            });
+        }
+
+        try
+        {
+            await _unitOfWork.SaveChangesAsync();
+        }
+        catch (DbUpdateException)
+        {
+            return BaseResponse<int>.Fail("Có giao dịch vừa được SePay báo về cùng lúc, vui lòng đồng bộ lại");
+        }
+
+        _cache.Remove($"sepay-{store.RefCode}");
+
+        return BaseResponse<int>.Success(remote.Count, $"Đã đồng bộ {remote.Count} giao dịch");
+    }
+
     public async Task<string?> GetStoreByAuthorizationAsync(string? authorization)
     {
         if (authorization is null || !authorization.StartsWith(AuthorizationPrefix, StringComparison.OrdinalIgnoreCase))

@@ -130,6 +130,7 @@ public class CustomerService : ICustomerService
         var repoAccount = _unitOfWork.GetRepository<Account>();
         var repoProfile = _unitOfWork.GetRepository<AccountProfile>();
         var repoCustomer = _unitOfWork.GetRepository<Customer>();
+        var repoWallet = _unitOfWork.GetRepository<Wallet>();
 
         var orderQuery = repoOrder.Query().AsNoTracking();
 
@@ -173,6 +174,12 @@ public class CustomerService : ICustomerService
                 .Where(x => accountIds.Contains(x.AccountId))
                 .ToListAsync();
 
+            var accountWallets = await repoWallet.Query().AsNoTracking()
+                .Where(x => x.CustomerAccountId != null && accountIds.Contains(x.CustomerAccountId.Value))
+                .GroupBy(x => x.CustomerAccountId!.Value)
+                .Select(g => new { g.Key, Balance = g.Sum(x => x.Balance) })
+                .ToDictionaryAsync(x => x.Key, x => x.Balance);
+
             foreach (var group in registeredGroups)
             {
                 var account = accounts.FirstOrDefault(x => x.Id == group.Key.AccountId);
@@ -191,6 +198,7 @@ public class CustomerService : ICustomerService
                     TotalOrders = group.Count(),
                     TotalSpent = group.Where(x => x.OrderStatus == OrderStatus.Paid).Sum(x => x.TotalAmount),
                     LastOrderAt = group.Max(x => x.CreatedAt),
+                    WalletBalance = accountWallets.GetValueOrDefault(group.Key.AccountId),
                     StoreRefCode = group.Key.StoreRefCode,
                     StoreName = group.Key.StoreName
                 });
@@ -211,6 +219,12 @@ public class CustomerService : ICustomerService
                 .Where(x => customerIds.Contains(x.Id))
                 .ToListAsync();
 
+            var guestWallets = await repoWallet.Query().AsNoTracking()
+                .Where(x => x.CustomerAccountId == null && x.CustomerId != null && customerIds.Contains(x.CustomerId.Value))
+                .GroupBy(x => x.CustomerId!.Value)
+                .Select(g => new { g.Key, Balance = g.Sum(x => x.Balance) })
+                .ToDictionaryAsync(x => x.Key, x => x.Balance);
+
             foreach (var group in guestGroups)
             {
                 var customer = customers.FirstOrDefault(x => x.Id == group.Key.CustomerId);
@@ -226,6 +240,7 @@ public class CustomerService : ICustomerService
                     TotalOrders = group.Count(),
                     TotalSpent = group.Where(x => x.OrderStatus == OrderStatus.Paid).Sum(x => x.TotalAmount),
                     LastOrderAt = group.Max(x => x.CreatedAt),
+                    WalletBalance = guestWallets.GetValueOrDefault(group.Key.CustomerId),
                     StoreRefCode = group.Key.StoreRefCode,
                     StoreName = group.Key.StoreName
                 });
@@ -266,6 +281,10 @@ public class CustomerService : ICustomerService
             "lastorderat" => request.Asc
                 ? filtered.OrderBy(x => x.LastOrderAt)
                 : filtered.OrderByDescending(x => x.LastOrderAt),
+
+            "walletbalance" => request.Asc
+                ? filtered.OrderBy(x => x.WalletBalance)
+                : filtered.OrderByDescending(x => x.WalletBalance),
 
             _ => request.Asc
                 ? filtered.OrderBy(x => x.TotalSpent)

@@ -620,6 +620,12 @@ public class StoreFoodService : IStoreFoodService
             query = query.Where(x => x.IsAvailable == searchParams.IsAvailable.Value);
         }
 
+        if (!string.IsNullOrWhiteSpace(searchParams.Keyword))
+        {
+            var keyword = searchParams.Keyword.Trim().ToLower();
+            query = query.Where(x => x.FoodName.ToLower().Contains(keyword));
+        }
+
         var totalRecords = await query.CountAsync();
 
         query = request.SortBy switch

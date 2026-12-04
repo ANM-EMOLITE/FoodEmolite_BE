@@ -48,6 +48,10 @@ public class SePayController : BaseApiController
     public async Task<IActionResult> MarkHandled(long id)
         => Ok(await _sePayService.MarkHandledAsync(CurrentUserId!.Value, id));
 
+    [HttpPost("transactions/sync")]
+    public async Task<IActionResult> SyncTransactions([FromBody] SyncSePayTransactionsRequestDto request)
+        => Ok(await _sePayService.SyncTransactionsAsync(CurrentUserId!.Value, request));
+
     [AllowAnonymous]
     [RequestSizeLimit(64 * 1024)]
     [HttpPost("/api/payments/sepay/webhook")]

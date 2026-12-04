@@ -38,6 +38,10 @@ public interface IOrderService
 
     Task<BaseTableResponse<OrderResponseDto>> GetGuestOrdersAsync(string deviceId, int page, int pageSize);
 
+    Task<BaseResponse<CustomerOrderSummaryDto>> GetMyOrderSummaryAsync(long currentUserId);
+
+    Task<BaseResponse<CustomerOrderSummaryDto>> GetGuestOrderSummaryAsync(string deviceId);
+
     Task<BaseResponse<string>> CancelByCustomerAsync(long id, long currentUserId);
 
     Task<BaseResponse<string>> CancelByGuestAsync(long id, string deviceId);

@@ -37,6 +37,12 @@ public class SePayTransactionSearchRequest
     public DateTime? ToDate { get; set; }
 }
 
+public class SyncSePayTransactionsRequestDto
+{
+    public DateTime? FromDate { get; set; }
+    public DateTime? ToDate { get; set; }
+}
+
 public class SePayTransactionDto
 {
     /// <summary>Giao dịch đã nhận qua webhook; null khi chỉ có trên SePay.</summary>

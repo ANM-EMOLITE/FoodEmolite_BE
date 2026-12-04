@@ -901,11 +901,6 @@ public class OrderService : IOrderService
             : query;
     }
 
-    /// <summary>
-    /// Lọc đơn theo khuyến mãi đã áp trên món:
-    /// - promotionType: FIXED_PRICE | PRODUCT_DISCOUNT | BUY_X_GET_Y (đơn có ít nhất 1 món áp KM loại này) | NONE (đơn không có món nào áp KM).
-    /// - promotionKeyword: đơn có ít nhất 1 món áp KM có tên (snapshot trên món) hoặc mã KM chứa từ khoá.
-    /// </summary>
     private static IQueryable<Order> ApplyPromotionFilter(
         IQueryable<Order> query,
         string? promotionType,
@@ -1466,7 +1461,6 @@ public class OrderService : IOrderService
             : "Cancel order successfully");
     }
 
-    /// <summary>Khoá dòng đơn tới hết transaction; false nếu đơn đã bị request khác thay đổi sau khi đọc.</summary>
     private async Task<bool> LockOrderAsync(Order order)
         => await _unitOfWork.GetRepository<Order>().Query()
             .Where(x => x.Id == order.Id
@@ -1476,7 +1470,6 @@ public class OrderService : IOrderService
                         && x.CustomerId == order.CustomerId)
             .ExecuteUpdateAsync(s => s.SetProperty(x => x.UpdatedAt, DateTimeHelper.VnNow)) > 0;
 
-    /// <summary>Khoá dòng món tới hết transaction để hai đơn cùng lúc không ghi đè tồn kho của nhau.</summary>
     private async Task LockFoodsAsync(List<long> foodIds)
     {
         if (foodIds.Count > 0)
@@ -1753,6 +1746,36 @@ public class OrderService : IOrderService
             RefundToWalletDefault = settings.RefundToWalletByDefault,
             RefundToWalletBlockedReason = refundBlockedReason
         });
+    }
+
+    public Task<BaseResponse<CustomerOrderSummaryDto>> GetMyOrderSummaryAsync(long currentUserId)
+        => SummarizeOrdersAsync(_unitOfWork.GetRepository<Order>().Query().Where(x => x.CustomerAccountId == currentUserId));
+
+    public Task<BaseResponse<CustomerOrderSummaryDto>> GetGuestOrderSummaryAsync(string deviceId)
+    {
+        if (string.IsNullOrWhiteSpace(deviceId))
+            return Task.FromResult(BaseResponse<CustomerOrderSummaryDto>.Success(new CustomerOrderSummaryDto()));
+
+        var repoCustomer = _unitOfWork.GetRepository<Customer>();
+
+        return SummarizeOrdersAsync(_unitOfWork.GetRepository<Order>().Query()
+            .Where(x => x.CustomerAccountId == null && repoCustomer.Query().Any(c => c.Id == x.CustomerId && c.DeviceId == deviceId)));
+    }
+
+    private static async Task<BaseResponse<CustomerOrderSummaryDto>> SummarizeOrdersAsync(IQueryable<Order> query)
+    {
+        var summary = await query.AsNoTracking()
+            .GroupBy(_ => 1)
+            .Select(g => new CustomerOrderSummaryDto
+            {
+                TotalOrders = g.Count(),
+                PaidOrders = g.Count(x => x.OrderStatus == OrderStatus.Paid),
+                CancelledOrders = g.Count(x => x.OrderStatus == OrderStatus.Cancelled || x.OrderStatus == OrderStatus.Refunded),
+                TotalSpent = g.Where(x => x.OrderStatus == OrderStatus.Paid).Sum(x => (decimal?)x.TotalAmount) ?? 0
+            })
+            .FirstOrDefaultAsync();
+
+        return BaseResponse<CustomerOrderSummaryDto>.Success(summary ?? new CustomerOrderSummaryDto());
     }
 
     public async Task<BaseTableResponse<OrderResponseDto>> GetGuestOrdersAsync(string deviceId, int page, int pageSize)
