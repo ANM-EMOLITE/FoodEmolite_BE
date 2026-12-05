@@ -1,5 +1,10 @@
 namespace FoodEmolite.Application.DTOs.OrderLink;
 
+public class ExtendOrderLinkRequestDto
+{
+    public int Minutes { get; set; }
+}
+
 public class CreateOrderLinkRequestDto
 {
     public string? Name { get; set; }

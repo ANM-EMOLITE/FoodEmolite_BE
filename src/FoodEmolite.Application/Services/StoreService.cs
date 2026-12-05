@@ -353,6 +353,9 @@ public class StoreService : IStoreService
         if (store is null)
             return BaseResponse<string>.Fail("Store not found");
 
+        if (request.AllowBankTransfer && !await queryBankAccount.AnyAsync(x => x.AccountId == currentUserId && x.IsActive))
+            return BaseResponse<string>.Fail("Cửa hàng chưa có tài khoản ngân hàng, hãy thêm tài khoản trước khi bật chuyển khoản");
+
         store.AllowCash = request.AllowCash;
         store.AllowBankTransfer = request.AllowBankTransfer;
         store.UpdatedAt = DateTimeHelper.VnNow;
@@ -361,9 +364,6 @@ public class StoreService : IStoreService
 
         var methods = string.Join(", ", new[] { request.AllowCash ? "Tiền mặt" : null, request.AllowBankTransfer ? "Chuyển khoản" : null }.Where(x => x != null));
         await _activityLogService.LogAgentActionAsync(currentUserId, null, "UPDATE_STORE", $"Cập nhật phương thức thanh toán: {methods}", store.RefCode, targetType: "STORE", targetId: store.Id);
-
-        if (request.AllowBankTransfer && !await queryBankAccount.AnyAsync(x => x.AccountId == currentUserId && x.IsActive))
-            return BaseResponse<string>.Success("NO_BANK_ACCOUNT", "Đã lưu. Cửa hàng chưa có tài khoản ngân hàng nên khách chưa chuyển khoản được");
 
         return BaseResponse<string>.Success("OK", "Đã lưu phương thức thanh toán");
     }

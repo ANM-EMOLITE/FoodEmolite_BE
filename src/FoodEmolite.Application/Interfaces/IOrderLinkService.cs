@@ -16,6 +16,8 @@ public interface IOrderLinkService
 
     Task<BaseResponse<string>> EndAsync(long currentUserId, long id);
 
+    Task<BaseResponse<string>> ExtendAsync(long currentUserId, long id, int minutes);
+
     Task<BaseResponse<List<OrderLinkLogDto>>> GetLogsAsync(long currentUserId, long id);
 
     /// <summary>Khách mở link (không cần đăng nhập): trả cửa hàng + trạng thái link.</summary>

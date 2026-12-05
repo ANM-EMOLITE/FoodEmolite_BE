@@ -222,6 +222,36 @@ public class OrderLinkService : IOrderLinkService
         return BaseResponse<string>.Success("Đã kết thúc link");
     }
 
+    public async Task<BaseResponse<string>> ExtendAsync(long currentUserId, long id, int minutes)
+    {
+        var (link, error) = await GetOwnedLinkAsync(currentUserId, id);
+
+        if (error != null)
+            return BaseResponse<string>.Fail(error);
+
+        if (link!.Status != Active && link.Status != Paused)
+            return BaseResponse<string>.Fail("Chỉ gia hạn được link đang hoạt động hoặc tạm dừng");
+
+        var now = DateTimeHelper.VnNow;
+
+        if (minutes < MinDurationMinutes || link.ExpiresAt.AddMinutes(minutes) > now.AddMinutes(MaxDurationMinutes))
+            return BaseResponse<string>.Fail("Thời gian gia hạn phải từ 5 phút và thời hạn còn lại không quá 30 ngày");
+
+        link.ExpiresAt = link.ExpiresAt.AddMinutes(minutes);
+        link.DurationMinutes += minutes;
+        link.UpdatedBy = currentUserId;
+
+        _unitOfWork.GetRepository<StoreOrderLink>().Update(link);
+        await _unitOfWork.SaveChangesAsync();
+
+        await _activityLogService.LogAgentActionAsync(currentUserId, null, "EXTEND_ORDER_LINK",
+            $"Gia hạn link đặt món \"{link.Code}\"{NameSuffix(link)} thêm {DurationText(minutes)}, hết hạn lúc {link.ExpiresAt:HH:mm dd/MM/yyyy}", link.StoreRefCode, TargetType, link.Id);
+
+        await BroadcastAsync(link);
+
+        return BaseResponse<string>.Success("Đã gia hạn link");
+    }
+
     public async Task<BaseResponse<List<OrderLinkLogDto>>> GetLogsAsync(long currentUserId, long id)
     {
         var (link, error) = await GetOwnedLinkAsync(currentUserId, id);

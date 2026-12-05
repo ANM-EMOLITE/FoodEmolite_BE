@@ -52,6 +52,14 @@ public class OrderLinkController : BaseApiController
         return Ok(result);
     }
 
+    [HttpPut("{id}/extend")]
+    public async Task<IActionResult> Extend(long id, [FromBody] ExtendOrderLinkRequestDto request)
+    {
+        var result = await _orderLinkService.ExtendAsync(CurrentUserId!.Value, id, request.Minutes);
+
+        return Ok(result);
+    }
+
     [HttpPut("{id}/end")]
     public async Task<IActionResult> End(long id)
     {

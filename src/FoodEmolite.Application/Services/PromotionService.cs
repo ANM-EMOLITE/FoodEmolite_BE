@@ -146,7 +146,7 @@ public class PromotionService : IPromotionService
 
         var items = await MapToResponseDtosAsync(promotions);
 
-        return BaseResponse<List<PromotionResponseDto>>.Success(items);
+        return BaseResponse<List<PromotionResponseDto>>.Success(items.Where(x => x.MaxUsageCount is null || x.UsedCount < x.MaxUsageCount).ToList());
     }
 
     public async Task<BaseResponse<bool>> CheckStoreWideDiscountEligibilityAsync(string storeRefCode, long? currentUserId, string? deviceId)
@@ -272,6 +272,7 @@ public class PromotionService : IPromotionService
             DiscountType = isStoreWideDiscount ? request.DiscountType : null,
             DiscountValue = isStoreWideDiscount ? request.DiscountValue : null,
             MaxDiscountAmount = isStoreWideDiscount && request.DiscountType == "PERCENT" ? request.MaxDiscountAmount : null,
+            MaxUsageCount = request.MaxUsageCount,
             CreatedAt = now,
             CreatedBy = currentUserId
         };
@@ -398,6 +399,7 @@ public class PromotionService : IPromotionService
         promotion.DiscountType = isStoreWideDiscount ? request.DiscountType : null;
         promotion.DiscountValue = isStoreWideDiscount ? request.DiscountValue : null;
         promotion.MaxDiscountAmount = isStoreWideDiscount && request.DiscountType == "PERCENT" ? request.MaxDiscountAmount : null;
+        promotion.MaxUsageCount = request.MaxUsageCount;
         promotion.UpdatedAt = now;
         promotion.UpdatedBy = currentUserId;
 
@@ -444,6 +446,9 @@ public class PromotionService : IPromotionService
 
         if (request.StartTime.HasValue && request.EndTime.HasValue && request.StartTime.Value >= request.EndTime.Value)
             return (new List<long>(), "Giờ kết thúc phải sau giờ bắt đầu");
+
+        if (request.MaxUsageCount is <= 0)
+            return (new List<long>(), "Số lượt dùng tối đa phải lớn hơn 0");
 
         if (!AllowedConditionTypes.Contains(request.ConditionType))
             return (new List<long>(), "Điều kiện áp dụng không hợp lệ");
@@ -518,13 +523,31 @@ public class PromotionService : IPromotionService
                 break;
         }
 
-        var validFoodCount = await _unitOfWork.GetRepository<StoreFood>()
+        var foods = await _unitOfWork.GetRepository<StoreFood>()
             .Query()
+            .AsNoTracking()
             .Where(x => storeFoodIds.Contains(x.Id) && x.StoreRefCode == store.RefCode && !x.IsDeleted)
-            .CountAsync();
+            .Select(x => new { x.Id, x.FoodName, x.Price, x.IsPayLater })
+            .ToListAsync();
 
-        if (validFoodCount != storeFoodIds.Count)
+        if (foods.Count != storeFoodIds.Count)
             return (storeFoodIds, "Có món ăn không hợp lệ hoặc không thuộc cửa hàng");
+
+        if (request.PromotionType == "FIXED_PRICE" || request.PromotionType == "PRODUCT_DISCOUNT")
+        {
+            var noPriceFood = foods.FirstOrDefault(x => x.IsPayLater || x.Price <= 0);
+            if (noPriceFood != null)
+                return (storeFoodIds, $"Món \"{noPriceFood.FoodName}\" là món trả tiền sau hoặc chưa có giá, không áp dụng giảm giá được");
+        }
+
+        if (request.PromotionType == "FIXED_PRICE")
+        {
+            var overPriced = request.FixedPriceItems!
+                .Join(foods, item => item.StoreFoodId, food => food.Id, (item, food) => new { item.FixedPrice, food.FoodName, food.Price })
+                .FirstOrDefault(x => x.FixedPrice >= x.Price);
+            if (overPriced != null)
+                return (storeFoodIds, $"Giá đồng giá của \"{overPriced.FoodName}\" phải nhỏ hơn giá gốc {overPriced.Price.ToString("N0", new System.Globalization.CultureInfo("vi-VN"))}đ");
+        }
 
         return (storeFoodIds, null);
     }
@@ -989,6 +1012,22 @@ public class PromotionService : IPromotionService
             .Where(x => storeFoodIds.Contains(x.Id))
             .ToListAsync();
 
+        var activeOrders = _unitOfWork.GetRepository<Order>().Query().AsNoTracking()
+            .Where(o => o.OrderStatus != OrderStatus.Cancelled && o.OrderStatus != OrderStatus.Refunded);
+        var itemUsages = await _unitOfWork.GetRepository<OrderItem>().Query().AsNoTracking()
+            .Where(x => x.PromotionId != null && promotionIds.Contains(x.PromotionId.Value))
+            .Join(activeOrders, item => item.OrderId, order => order.Id, (item, order) => new { PromotionId = item.PromotionId!.Value, item.OrderId })
+            .Distinct()
+            .ToListAsync();
+        var redemptionUsages = await _unitOfWork.GetRepository<PromotionRedemption>().Query().AsNoTracking()
+            .Where(x => promotionIds.Contains(x.PromotionId))
+            .Join(activeOrders, r => r.OrderId, order => order.Id, (r, order) => new { r.PromotionId, r.OrderId })
+            .Distinct()
+            .ToListAsync();
+        var usedCounts = itemUsages.Concat(redemptionUsages).Distinct()
+            .GroupBy(x => x.PromotionId)
+            .ToDictionary(g => g.Key, g => g.Count());
+
         string FoodName(long storeFoodId) => storeFoods.FirstOrDefault(x => x.Id == storeFoodId)?.FoodName ?? "";
         string? Thumbnail(long storeFoodId)
         {
@@ -1021,6 +1060,8 @@ public class PromotionService : IPromotionService
             DiscountType = promotion.DiscountType,
             DiscountValue = promotion.DiscountValue,
             MaxDiscountAmount = promotion.MaxDiscountAmount,
+            MaxUsageCount = promotion.MaxUsageCount,
+            UsedCount = usedCounts.GetValueOrDefault(promotion.Id),
             CreatedAt = promotion.CreatedAt,
 
             FixedPriceItems = fixedPriceItems

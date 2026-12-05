@@ -150,9 +150,9 @@ public class OrderController : BaseApiController
     [AgentValidation]
     [Transactional]
     [HttpPut("{id}/cancel")]
-    public async Task<IActionResult> CancelOrders(long id, [FromQuery] bool refundToWallet = false)
+    public async Task<IActionResult> CancelOrders(long id, [FromQuery] bool refundToWallet = false, [FromQuery] string? reason = null)
     {
-        var result = await _orderService.CancelAsync(id, CurrentUserId.Value, CurrentUserRefCode, refundToWallet);
+        var result = await _orderService.CancelAsync(id, CurrentUserId.Value, CurrentUserRefCode, refundToWallet, reason);
         return Ok(result);
     }
 

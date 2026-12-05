@@ -54,6 +54,9 @@ public class Promotion : BaseEntity
     [Column("condition_min_quantity")]
     public int? ConditionMinQuantity { get; set; }
 
+    [Column("max_usage_count")]
+    public int? MaxUsageCount { get; set; }
+
     // Chỉ dùng khi PromotionType = PRODUCT_DISCOUNT: true = giảm giá áp dụng cho TOÀN BỘ sản phẩm
     // của cửa hàng, khách tự chọn 1 món bất kỳ trong đơn để nhận giảm giá lúc thanh toán (thay vì
     // agent chọn sẵn danh sách món qua PromotionDiscountItem). Mỗi khách chỉ được dùng 1 lần

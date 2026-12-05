@@ -11,6 +11,8 @@ namespace FoodEmolite.Application.DTOs.Auth
         public string? CustomerName { get; set; }
         public decimal Balance { get; set; }
         public int OrderCount { get; set; }
+        public decimal AccountBalance { get; set; }
+        public int AccountOrderCount { get; set; }
     }
 
     public class GuestSyncResultDto

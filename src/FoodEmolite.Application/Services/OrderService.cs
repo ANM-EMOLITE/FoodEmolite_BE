@@ -1,3 +1,5 @@
+using FoodEmolite.Application.DTOs.Loyalty;
+using FoodEmolite.Application.DTOs.Notification;
 using FoodEmolite.Application.Helpers;
 using FoodEmolite.Shared.Common;
 using FoodEmolite.Application.DTOs.Order;
@@ -31,6 +33,8 @@ public class OrderService : IOrderService
     private readonly IOrderLinkService _orderLinkService;
     private readonly IWalletService _walletService;
     private readonly IStoreFinanceService _storeFinanceService;
+    private readonly ICustomerNotificationService _customerNotificationService;
+    private readonly ILoyaltyService _loyaltyService;
 
     public OrderService(
         IUnitOfWork unitOfWork,
@@ -42,8 +46,12 @@ public class OrderService : IOrderService
         IInventoryService inventoryService,
         IOrderLinkService orderLinkService,
         IWalletService walletService,
-        IStoreFinanceService storeFinanceService)
+        IStoreFinanceService storeFinanceService,
+        ICustomerNotificationService customerNotificationService,
+        ILoyaltyService loyaltyService)
     {
+        _loyaltyService = loyaltyService;
+        _customerNotificationService = customerNotificationService;
         _walletService = walletService;
         _storeFinanceService = storeFinanceService;
         _unitOfWork = unitOfWork;
@@ -163,13 +171,16 @@ public class OrderService : IOrderService
         });
 
         decimal totalAmount = 0;
+        var loyaltyLines = new List<LoyaltyCartLine>();
 
         foreach (var item in request.Items)
         {
             var food = foods.First(x => x.Id == item.StoreFoodId);
             var optionAmount = item.Options?.Sum(x => x.AdditionalPrice) ?? 0;
+            var lineTotal = ComputeLineTotal(food, item.Quantity, optionAmount, promotionContext, originalSubtotal, totalQuantity);
 
-            totalAmount += ComputeLineTotal(food, item.Quantity, optionAmount, promotionContext, originalSubtotal, totalQuantity);
+            totalAmount += lineTotal;
+            loyaltyLines.Add(new LoyaltyCartLine(food.Id, item.Quantity, lineTotal));
         }
 
         var (selectedGifts, giftError) = ValidateSelectedGifts(promotionContext, request.SelectedGifts, totalAmount, totalQuantity);
@@ -196,6 +207,14 @@ public class OrderService : IOrderService
             if (giftFood.Quantity < gift.Quantity)
                 return BaseResponse<CreateOrderResponseDto>.Fail($"Món quà tặng \"{giftFood.FoodName}\" không đủ số lượng");
         }
+
+        var (loyaltyVoucher, loyaltyDiscount, loyaltyError) = await _loyaltyService.ClaimVoucherAsync(
+            request.LoyaltyVoucherId, store.RefCode!, currentUserId, null, loyaltyLines, totalAmount);
+
+        if (loyaltyError != null)
+            return BaseResponse<CreateOrderResponseDto>.Fail(loyaltyError);
+
+        totalAmount -= loyaltyDiscount;
 
         var payByWallet = !isPayLater && request.PaymentMethod == "WALLET";
 
@@ -232,6 +251,8 @@ public class OrderService : IOrderService
             StoreRefCode = request.StoreRefCode,
             OrderLinkId = orderLinkId,
             TotalAmount = totalAmount,
+            LoyaltyVoucherId = loyaltyVoucher?.Id,
+            LoyaltyDiscount = loyaltyDiscount,
             OrderStatus = (totalAmount <= 0 && !isPayLater) || payByWallet ? OrderStatus.Paid : OrderStatus.Unpaid,
             PaymentMethod = isPayLater ? "CASH" : request.PaymentMethod,
             Note = request.Note,
@@ -246,6 +267,9 @@ public class OrderService : IOrderService
         await repoOrder.AddAsync(order);
         await _unitOfWork.SaveChangesAsync();
         await AttachWalletTransactionAsync(walletTransactionId, order);
+
+        if (loyaltyVoucher != null)
+            await _loyaltyService.UseVoucherAsync(loyaltyVoucher, order.Id);
 
         foreach (var item in request.Items)
         {
@@ -292,6 +316,7 @@ public class OrderService : IOrderService
         await _unitOfWork.SaveChangesAsync();
 
         await BroadcastFoodQuantitiesAsync(request.StoreRefCode, foods.Concat(giftFoods));
+        await _loyaltyService.SyncOrderAsync(order);
 
         await SavePromotionRedemptionsAsync(request.SelectedStoreWideDiscounts, promotionContext, order.Id, currentUserId, null);
 
@@ -441,13 +466,16 @@ public class OrderService : IOrderService
         });
 
         decimal totalAmount = 0;
+        var loyaltyLines = new List<LoyaltyCartLine>();
 
         foreach (var item in request.Items)
         {
             var food = foods.First(x => x.Id == item.StoreFoodId);
             var optionAmount = item.Options?.Sum(x => x.AdditionalPrice) ?? 0;
+            var lineTotal = ComputeLineTotal(food, item.Quantity, optionAmount, promotionContext, originalSubtotal, totalQuantity);
 
-            totalAmount += ComputeLineTotal(food, item.Quantity, optionAmount, promotionContext, originalSubtotal, totalQuantity);
+            totalAmount += lineTotal;
+            loyaltyLines.Add(new LoyaltyCartLine(food.Id, item.Quantity, lineTotal));
         }
 
         var (selectedGifts, giftError) = ValidateSelectedGifts(promotionContext, request.SelectedGifts, totalAmount, totalQuantity);
@@ -484,6 +512,14 @@ public class OrderService : IOrderService
             if (lockedCustomer == 0)
                 return BaseResponse<CreateOrderResponseDto>.Fail("Dữ liệu khách vừa được đồng bộ sang tài khoản, vui lòng tải lại trang");
         }
+
+        var (loyaltyVoucher, loyaltyDiscount, loyaltyError) = await _loyaltyService.ClaimVoucherAsync(
+            request.LoyaltyVoucherId, store.RefCode!, null, customer?.Id, loyaltyLines, totalAmount);
+
+        if (loyaltyError != null)
+            return BaseResponse<CreateOrderResponseDto>.Fail(loyaltyError);
+
+        totalAmount -= loyaltyDiscount;
 
         var payByWallet = !isPayLater && request.PaymentMethod == "WALLET";
 
@@ -540,6 +576,8 @@ public class OrderService : IOrderService
             StoreRefCode = request.StoreRefCode,
             OrderLinkId = orderLinkId,
             TotalAmount = totalAmount,
+            LoyaltyVoucherId = loyaltyVoucher?.Id,
+            LoyaltyDiscount = loyaltyDiscount,
             OrderStatus = (totalAmount <= 0 && !isPayLater) || payByWallet ? OrderStatus.Paid : OrderStatus.Unpaid,
             PaymentMethod = isPayLater ? "CASH" : request.PaymentMethod,
             Note = request.Note,
@@ -553,6 +591,9 @@ public class OrderService : IOrderService
         await repoOrder.AddAsync(order);
         await _unitOfWork.SaveChangesAsync();
         await AttachWalletTransactionAsync(walletTransactionId, order);
+
+        if (loyaltyVoucher != null)
+            await _loyaltyService.UseVoucherAsync(loyaltyVoucher, order.Id);
 
         foreach (var item in request.Items)
         {
@@ -599,6 +640,7 @@ public class OrderService : IOrderService
         await _unitOfWork.SaveChangesAsync();
 
         await BroadcastFoodQuantitiesAsync(request.StoreRefCode, foods.Concat(giftFoods));
+        await _loyaltyService.SyncOrderAsync(order);
 
         await SavePromotionRedemptionsAsync(request.SelectedStoreWideDiscounts, promotionContext, order.Id, null, customer.Id);
 
@@ -670,6 +712,8 @@ public class OrderService : IOrderService
                  OrderStatus = order.OrderStatus,
                  PaymentMethod = order.PaymentMethod,
                  Note = order.Note,
+                 CancelReason = order.CancelReason,
+                 LoyaltyDiscount = order.LoyaltyDiscount,
                  CreatedAt = order.CreatedAt,
                  OrderSource = order.OrderSource,
                  OrderType = order.OrderType,
@@ -785,6 +829,8 @@ public class OrderService : IOrderService
             OrderStatus = order.OrderStatus,
             PaymentMethod = order.PaymentMethod,
             Note = order.Note,
+            CancelReason = order.CancelReason,
+            LoyaltyDiscount = order.LoyaltyDiscount,
             CreatedAt = order.CreatedAt,
             OrderSource = order.OrderSource,
             OrderType = order.OrderType,
@@ -879,6 +925,8 @@ public class OrderService : IOrderService
             OrderStatus = order.OrderStatus,
             PaymentMethod = order.PaymentMethod,
             Note = order.Note,
+            CancelReason = order.CancelReason,
+            LoyaltyDiscount = order.LoyaltyDiscount,
             CreatedAt = order.CreatedAt,
             OrderSource = order.OrderSource,
             OrderType = order.OrderType,
@@ -1048,6 +1096,8 @@ public class OrderService : IOrderService
                 OrderStatus = order.OrderStatus,
                 PaymentMethod = order.PaymentMethod,
                 Note = order.Note,
+                CancelReason = order.CancelReason,
+                LoyaltyDiscount = order.LoyaltyDiscount,
                 CreatedAt = order.CreatedAt,
                 OrderSource = order.OrderSource,
                 OrderType = order.OrderType,
@@ -1199,6 +1249,7 @@ public class OrderService : IOrderService
         await _unitOfWork.SaveChangesAsync();
 
         await NotifyCustomerOrderChangedAsync(order);
+        await _loyaltyService.SyncOrderAsync(order);
 
         if (request.NewStatus == OrderStatus.Paid)
         {
@@ -1259,6 +1310,7 @@ public class OrderService : IOrderService
 
         await _unitOfWork.SaveChangesAsync();
         await NotifyCustomerOrderChangedAsync(order);
+        await _loyaltyService.SyncOrderAsync(order);
 
         await _realtimeNotificationService.SendToStoreGroupAsync(order.StoreRefCode!, "OrderPaid", new OrderStatusChangedDto
         {
@@ -1340,7 +1392,7 @@ public class OrderService : IOrderService
 
         var oldTotal = order.TotalAmount;
 
-        order.TotalAmount = orderItems.Sum(x => x.TotalPrice);
+        order.TotalAmount = Math.Max(0, orderItems.Sum(x => x.TotalPrice) - order.LoyaltyDiscount);
         order.UpdatedAt = DateTimeHelper.VnNow;
         order.UpdatedBy = currentUserId;
 
@@ -1348,6 +1400,7 @@ public class OrderService : IOrderService
 
         await _unitOfWork.SaveChangesAsync();
         await NotifyCustomerOrderChangedAsync(order);
+        await _loyaltyService.SyncOrderAsync(order);
 
         var actorDisplayName = await GetCustomerDisplayNameAsync(currentUserId);
 
@@ -1362,8 +1415,16 @@ public class OrderService : IOrderService
         return BaseResponse<string>.Success("Cập nhật giá thành công");
     }
 
-    public async Task<BaseResponse<string>> CancelAsync(long id, long currentUserId, string refCode, bool refundToWallet)
+    public async Task<BaseResponse<string>> CancelAsync(long id, long currentUserId, string refCode, bool refundToWallet, string? reason)
     {
+        reason = reason?.Trim();
+
+        if (string.IsNullOrWhiteSpace(reason))
+            return BaseResponse<string>.Fail("Vui lòng chọn lý do huỷ đơn");
+
+        if (reason.Length > 255)
+            return BaseResponse<string>.Fail("Lý do huỷ tối đa 255 ký tự");
+
         var repoOrder = _unitOfWork.GetRepository<Order>();
         var repoOrderHistory = _unitOfWork.GetRepository<OrderHistory>();
 
@@ -1390,6 +1451,7 @@ public class OrderService : IOrderService
         var newStatus = wasPaid ? OrderStatus.Refunded : OrderStatus.Cancelled;
 
         order.OrderStatus = newStatus;
+        order.CancelReason = reason;
         order.UpdatedAt = DateTimeHelper.VnNow;
         order.UpdatedBy = currentUserId;
 
@@ -1403,7 +1465,7 @@ public class OrderService : IOrderService
             OrderId = order.Id,
             OldStatus = oldStatus,
             NewStatus = newStatus,
-            ChangedNote = wasPaid ? "Huỷ đơn đã thanh toán" : null,
+            ChangedNote = (wasPaid ? "Huỷ đơn đã thanh toán. " : "") + $"Lý do: {reason}",
             CreatedAt = DateTimeHelper.VnNow,
             CreatedBy = currentUserId
         });
@@ -1441,6 +1503,9 @@ public class OrderService : IOrderService
         }
 
         await NotifyCustomerOrderChangedAsync(order);
+        await _loyaltyService.SyncOrderAsync(order);
+        await _customerNotificationService.CreateForOrderAsync(order, CustomerNotificationTypes.OrderCancelled,
+            $"Lý do: {reason}" + (refundedToWallet ? ". Đã hoàn tiền vào ví của bạn" : wasPaid ? ". Cửa hàng sẽ liên hệ hoàn tiền cho bạn" : ""));
         await BroadcastFoodQuantitiesAsync(order.StoreRefCode, restoredFoods);
 
         var cancellerName = await GetCustomerDisplayNameAsync(currentUserId);
@@ -1450,9 +1515,9 @@ public class OrderService : IOrderService
             currentUserId,
             cancellerName,
             "CANCEL_ORDER",
-            wasPaid
+            (wasPaid
                 ? $"Huỷ đơn hàng đã thanh toán \"{order.OrderCode}\", tổng tiền {order.TotalAmount:N0}đ" + (refundedToWallet ? " — đã hoàn tiền vào ví khách" : order.TotalAmount > 0 ? " — ghi nợ \"Tôi phải trả\" cho khách" : "")
-                : $"Huỷ đơn hàng \"{order.OrderCode}\", tổng tiền {order.TotalAmount:N0}đ",
+                : $"Huỷ đơn hàng \"{order.OrderCode}\", tổng tiền {order.TotalAmount:N0}đ") + $". Lý do: {reason}",
             order.StoreRefCode, targetType: "ORDER", targetId: order.Id);
 
         return BaseResponse<string>.Success(
@@ -1653,6 +1718,7 @@ public class OrderService : IOrderService
 
         await _unitOfWork.SaveChangesAsync();
         await NotifyCustomerOrderChangedAsync(order);
+        await _loyaltyService.SyncOrderAsync(order);
 
         await _activityLogService.LogAsync(
             "Agent",
@@ -1820,6 +1886,8 @@ public class OrderService : IOrderService
                  OrderStatus = order.OrderStatus,
                  PaymentMethod = order.PaymentMethod,
                  Note = order.Note,
+                 CancelReason = order.CancelReason,
+                 LoyaltyDiscount = order.LoyaltyDiscount,
                  CreatedAt = order.CreatedAt,
                  OrderSource = order.OrderSource,
                  OrderType = order.OrderType,
@@ -1943,6 +2011,7 @@ public class OrderService : IOrderService
 
         await repoOrderHistory.AddAsync(new OrderHistory
         {
+            RefCode = order.RefCode,
             OrderId = order.Id,
             OldStatus = oldStatus,
             NewStatus = OrderStatus.Cancelled,
@@ -1953,6 +2022,7 @@ public class OrderService : IOrderService
         await _unitOfWork.SaveChangesAsync();
 
         await _storeFinanceService.VoidCustomerOwesAsync(order, null);
+        await _loyaltyService.SyncOrderAsync(order);
         await BroadcastFoodQuantitiesAsync(order.StoreRefCode, restoredFoods);
 
         await _activityLogService.LogAsync(
@@ -2098,7 +2168,11 @@ public class OrderService : IOrderService
     /// </summary>
     private static (decimal Price, long? PromotionId, string? PromotionName) GetBasePrice(StoreFood food, PromotionPricingContext context, decimal originalSubtotal, int totalQuantity)
     {
+        if (food.Price <= 0)
+            return (food.Price, null, null);
+
         if (context.FixedPriceMap.TryGetValue(food.Id, out var fixedEntry) &&
+            fixedEntry.Price < food.Price &&
             IsPromotionConditionMet(fixedEntry.Promotion, originalSubtotal, totalQuantity))
             return (fixedEntry.Price, fixedEntry.Promotion.Id, fixedEntry.Promotion.Name);
 
@@ -2478,6 +2552,7 @@ public class OrderService : IOrderService
     {
         // Lưu thông báo trước để chủ cửa hàng vẫn xem được sau khi reload / lúc offline, rồi mới đẩy realtime.
         var notification = await _storeNotificationService.CreateNewOrderAsync(order, customerName);
+        await _customerNotificationService.CreateForOrderAsync(order, CustomerNotificationTypes.OrderCreated);
 
         await _realtimeNotificationService.NotifyNewOrderAsync(new NewOrderNotificationDto
         {

@@ -43,6 +43,9 @@ public class RealtimeNotificationService : IRealtimeNotificationService
     }
 
     public Task NotifyCustomerOrderStatusChangedAsync(long? accountId, string? deviceId, OrderStatusChangedDto notification)
+        => SendToCustomerAsync(accountId, deviceId, "OrderStatusChanged", notification);
+
+    public Task SendToCustomerAsync(long? accountId, string? deviceId, string eventName, object payload)
     {
         var group = accountId != null
             ? NotificationHub.CustomerAccountGroupName(accountId.Value)
@@ -50,7 +53,7 @@ public class RealtimeNotificationService : IRealtimeNotificationService
 
         return group == null
             ? Task.CompletedTask
-            : SendAfterCommitAsync(group, "OrderStatusChanged", notification);
+            : SendAfterCommitAsync(group, eventName, payload);
     }
 
     private Task SendAfterCommitAsync(string group, string eventName, object payload)

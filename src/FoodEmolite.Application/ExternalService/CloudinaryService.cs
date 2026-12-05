@@ -83,6 +83,22 @@ namespace FoodEmolite.Application.ExternalService
             return BaseResponse<string>.Success(result.PublicId, "Created success");
         }
 
+        public async Task<string> UploadReviewImageAsync(IFormFile file)
+        {
+            await using var stream = file.OpenReadStream();
+
+            var result = await _imageCloudinary.UploadAsync(new ImageUploadParams
+            {
+                File = new FileDescription(file.FileName, stream),
+                Folder = "FOOD_PROJECT/IMAGES/REVIEWS"
+            });
+
+            if (result.Error != null || result.PublicId == null)
+                throw new Exception(result.Error?.Message ?? "Upload failed");
+
+            return result.PublicId;
+        }
+
         public async Task<BaseResponse<string>> UploadStoreImageAsync(IFormFile file)
         {
             await using var stream = file.OpenReadStream();

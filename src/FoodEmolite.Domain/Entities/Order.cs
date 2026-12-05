@@ -1,6 +1,7 @@
 ﻿using FoodEmolite.Domain.Enums;
 using FoodEmolite.Shared.Entities;
 using Newtonsoft.Json;
+using System.ComponentModel.DataAnnotations;
 using System.ComponentModel.DataAnnotations.Schema;
 
 namespace FoodEmolite.Domain.Entities;
@@ -36,6 +37,16 @@ public class Order : BaseEntity
 
     [Column("note")]
     public string? Note { get; set; }
+
+    [Column("cancel_reason")]
+    [MaxLength(255)]
+    public string? CancelReason { get; set; }
+
+    [Column("loyalty_voucher_id")]
+    public long? LoyaltyVoucherId { get; set; }
+
+    [Column("loyalty_discount", TypeName = "numeric(18,2)")]
+    public decimal LoyaltyDiscount { get; set; }
 
     [Column("is_delete")]
     public bool IsDelete { get; set; }

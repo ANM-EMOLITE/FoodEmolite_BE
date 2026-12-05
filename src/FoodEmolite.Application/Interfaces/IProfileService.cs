@@ -29,4 +29,6 @@ public interface IProfileService
         long currentUserId,
         string currentUserRefCode,
         UpdateBankAccountRequestDto request);
+
+    Task<BaseResponse<string>> DeleteBankAccountAsync(long currentUserId, long id);
 }

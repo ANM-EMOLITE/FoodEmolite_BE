@@ -353,6 +353,90 @@ namespace FoodEmolite.Infrastructure.Persistence.Migrations
                     b.ToTable("customers", "food_emolite");
                 });
 
+            modelBuilder.Entity("FoodEmolite.Domain.Entities.CustomerNotification", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint")
+                        .HasColumnName("id");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp without time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<long?>("CreatedBy")
+                        .HasColumnType("bigint")
+                        .HasColumnName("created_by");
+
+                    b.Property<long?>("CustomerAccountId")
+                        .HasColumnType("bigint")
+                        .HasColumnName("customer_account_id");
+
+                    b.Property<long?>("CustomerId")
+                        .HasColumnType("bigint")
+                        .HasColumnName("customer_id");
+
+                    b.Property<bool>("IsRead")
+                        .HasColumnType("boolean")
+                        .HasColumnName("is_read");
+
+                    b.Property<string>("Note")
+                        .HasColumnType("text")
+                        .HasColumnName("note");
+
+                    b.Property<string>("OrderCode")
+                        .HasColumnType("text")
+                        .HasColumnName("order_code");
+
+                    b.Property<long?>("OrderId")
+                        .HasColumnType("bigint")
+                        .HasColumnName("order_id");
+
+                    b.Property<DateTime?>("ReadAt")
+                        .HasColumnType("timestamp without time zone")
+                        .HasColumnName("read_at");
+
+                    b.Property<string>("RefCode")
+                        .HasColumnType("text")
+                        .HasColumnName("ref_code");
+
+                    b.Property<string>("StoreName")
+                        .HasColumnType("text")
+                        .HasColumnName("store_name");
+
+                    b.Property<string>("StoreRefCode")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("store_ref_code");
+
+                    b.Property<decimal?>("TotalAmount")
+                        .HasColumnType("numeric(18,2)")
+                        .HasColumnName("total_amount");
+
+                    b.Property<string>("Type")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("type");
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("timestamp without time zone")
+                        .HasColumnName("updated_at");
+
+                    b.Property<long?>("UpdatedBy")
+                        .HasColumnType("bigint")
+                        .HasColumnName("updated_by");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CustomerAccountId", "IsRead");
+
+                    b.HasIndex("CustomerId", "IsRead");
+
+                    b.ToTable("customer_notifications", "food_emolite");
+                });
+
             modelBuilder.Entity("FoodEmolite.Domain.Entities.FileUrl", b =>
                 {
                     b.Property<long>("Id")
@@ -746,6 +830,332 @@ namespace FoodEmolite.Infrastructure.Persistence.Migrations
                     b.ToTable("inventory_transactions", "food_emolite");
                 });
 
+            modelBuilder.Entity("FoodEmolite.Domain.Entities.LoyaltyReward", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint")
+                        .HasColumnName("id");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
+
+                    b.Property<int?>("BuyQuantity")
+                        .HasColumnType("integer")
+                        .HasColumnName("buy_quantity");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp without time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<long?>("CreatedBy")
+                        .HasColumnType("bigint")
+                        .HasColumnName("created_by");
+
+                    b.Property<decimal?>("DiscountAmount")
+                        .HasColumnType("numeric(18,2)")
+                        .HasColumnName("discount_amount");
+
+                    b.Property<int?>("GetQuantity")
+                        .HasColumnType("integer")
+                        .HasColumnName("get_quantity");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("boolean")
+                        .HasColumnName("is_active");
+
+                    b.Property<bool>("IsDeleted")
+                        .HasColumnType("boolean")
+                        .HasColumnName("is_deleted");
+
+                    b.Property<decimal?>("MaxItemPrice")
+                        .HasColumnType("numeric(18,2)")
+                        .HasColumnName("max_item_price");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("name");
+
+                    b.Property<int>("PointsCost")
+                        .HasColumnType("integer")
+                        .HasColumnName("points_cost");
+
+                    b.Property<string>("RefCode")
+                        .HasColumnType("text")
+                        .HasColumnName("ref_code");
+
+                    b.Property<string>("RewardType")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("reward_type");
+
+                    b.Property<string>("StoreFoodIds")
+                        .HasColumnType("text")
+                        .HasColumnName("store_food_ids");
+
+                    b.Property<string>("StoreRefCode")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("store_ref_code");
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("timestamp without time zone")
+                        .HasColumnName("updated_at");
+
+                    b.Property<long?>("UpdatedBy")
+                        .HasColumnType("bigint")
+                        .HasColumnName("updated_by");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("StoreRefCode");
+
+                    b.ToTable("loyalty_rewards", "food_emolite");
+                });
+
+            modelBuilder.Entity("FoodEmolite.Domain.Entities.LoyaltySetting", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint")
+                        .HasColumnName("id");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp without time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<long?>("CreatedBy")
+                        .HasColumnType("bigint")
+                        .HasColumnName("created_by");
+
+                    b.Property<bool>("IsEnabled")
+                        .HasColumnType("boolean")
+                        .HasColumnName("is_enabled");
+
+                    b.Property<int>("OrderPoints")
+                        .HasColumnType("integer")
+                        .HasColumnName("order_points");
+
+                    b.Property<string>("RefCode")
+                        .HasColumnType("text")
+                        .HasColumnName("ref_code");
+
+                    b.Property<int>("ReviewImagePoints")
+                        .HasColumnType("integer")
+                        .HasColumnName("review_image_points");
+
+                    b.Property<int>("ReviewPoints")
+                        .HasColumnType("integer")
+                        .HasColumnName("review_points");
+
+                    b.Property<string>("StoreRefCode")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("store_ref_code");
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("timestamp without time zone")
+                        .HasColumnName("updated_at");
+
+                    b.Property<long?>("UpdatedBy")
+                        .HasColumnType("bigint")
+                        .HasColumnName("updated_by");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("StoreRefCode")
+                        .IsUnique();
+
+                    b.ToTable("loyalty_settings", "food_emolite");
+                });
+
+            modelBuilder.Entity("FoodEmolite.Domain.Entities.LoyaltyTransaction", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint")
+                        .HasColumnName("id");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp without time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<long?>("CreatedBy")
+                        .HasColumnType("bigint")
+                        .HasColumnName("created_by");
+
+                    b.Property<long?>("CustomerAccountId")
+                        .HasColumnType("bigint")
+                        .HasColumnName("customer_account_id");
+
+                    b.Property<long?>("CustomerId")
+                        .HasColumnType("bigint")
+                        .HasColumnName("customer_id");
+
+                    b.Property<string>("Note")
+                        .HasMaxLength(255)
+                        .HasColumnType("character varying(255)")
+                        .HasColumnName("note");
+
+                    b.Property<long?>("OrderId")
+                        .HasColumnType("bigint")
+                        .HasColumnName("order_id");
+
+                    b.Property<int>("Points")
+                        .HasColumnType("integer")
+                        .HasColumnName("points");
+
+                    b.Property<string>("RefCode")
+                        .HasColumnType("text")
+                        .HasColumnName("ref_code");
+
+                    b.Property<string>("StoreRefCode")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("store_ref_code");
+
+                    b.Property<string>("Type")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("type");
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("timestamp without time zone")
+                        .HasColumnName("updated_at");
+
+                    b.Property<long?>("UpdatedBy")
+                        .HasColumnType("bigint")
+                        .HasColumnName("updated_by");
+
+                    b.Property<long?>("VoucherId")
+                        .HasColumnType("bigint")
+                        .HasColumnName("voucher_id");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("OrderId");
+
+                    b.HasIndex("StoreRefCode", "CustomerAccountId");
+
+                    b.HasIndex("StoreRefCode", "CustomerId");
+
+                    b.ToTable("loyalty_transactions", "food_emolite");
+                });
+
+            modelBuilder.Entity("FoodEmolite.Domain.Entities.LoyaltyVoucher", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint")
+                        .HasColumnName("id");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
+
+                    b.Property<int?>("BuyQuantity")
+                        .HasColumnType("integer")
+                        .HasColumnName("buy_quantity");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp without time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<long?>("CreatedBy")
+                        .HasColumnType("bigint")
+                        .HasColumnName("created_by");
+
+                    b.Property<long?>("CustomerAccountId")
+                        .HasColumnType("bigint")
+                        .HasColumnName("customer_account_id");
+
+                    b.Property<long?>("CustomerId")
+                        .HasColumnType("bigint")
+                        .HasColumnName("customer_id");
+
+                    b.Property<decimal?>("DiscountAmount")
+                        .HasColumnType("numeric(18,2)")
+                        .HasColumnName("discount_amount");
+
+                    b.Property<int?>("GetQuantity")
+                        .HasColumnType("integer")
+                        .HasColumnName("get_quantity");
+
+                    b.Property<decimal?>("MaxItemPrice")
+                        .HasColumnType("numeric(18,2)")
+                        .HasColumnName("max_item_price");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("name");
+
+                    b.Property<int>("PointsCost")
+                        .HasColumnType("integer")
+                        .HasColumnName("points_cost");
+
+                    b.Property<string>("RefCode")
+                        .HasColumnType("text")
+                        .HasColumnName("ref_code");
+
+                    b.Property<long>("RewardId")
+                        .HasColumnType("bigint")
+                        .HasColumnName("reward_id");
+
+                    b.Property<string>("RewardType")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("reward_type");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("status");
+
+                    b.Property<string>("StoreFoodIds")
+                        .HasColumnType("text")
+                        .HasColumnName("store_food_ids");
+
+                    b.Property<string>("StoreRefCode")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("store_ref_code");
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("timestamp without time zone")
+                        .HasColumnName("updated_at");
+
+                    b.Property<long?>("UpdatedBy")
+                        .HasColumnType("bigint")
+                        .HasColumnName("updated_by");
+
+                    b.Property<DateTime?>("UsedAt")
+                        .HasColumnType("timestamp without time zone")
+                        .HasColumnName("used_at");
+
+                    b.Property<long?>("UsedOrderId")
+                        .HasColumnType("bigint")
+                        .HasColumnName("used_order_id");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("UsedOrderId");
+
+                    b.HasIndex("StoreRefCode", "CustomerAccountId");
+
+                    b.HasIndex("StoreRefCode", "CustomerId");
+
+                    b.ToTable("loyalty_vouchers", "food_emolite");
+                });
+
             modelBuilder.Entity("FoodEmolite.Domain.Entities.Order", b =>
                 {
                     b.Property<long>("Id")
@@ -754,6 +1164,11 @@ namespace FoodEmolite.Infrastructure.Persistence.Migrations
                         .HasColumnName("id");
 
                     NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
+
+                    b.Property<string>("CancelReason")
+                        .HasMaxLength(255)
+                        .HasColumnType("character varying(255)")
+                        .HasColumnName("cancel_reason");
 
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("timestamp without time zone")
@@ -806,6 +1221,14 @@ namespace FoodEmolite.Infrastructure.Persistence.Migrations
                     b.Property<bool>("IsDelete")
                         .HasColumnType("boolean")
                         .HasColumnName("is_delete");
+
+                    b.Property<decimal>("LoyaltyDiscount")
+                        .HasColumnType("numeric(18,2)")
+                        .HasColumnName("loyalty_discount");
+
+                    b.Property<long?>("LoyaltyVoucherId")
+                        .HasColumnType("bigint")
+                        .HasColumnName("loyalty_voucher_id");
 
                     b.Property<string>("Note")
                         .HasColumnType("text")
@@ -1118,6 +1541,80 @@ namespace FoodEmolite.Infrastructure.Persistence.Migrations
                     b.ToTable("order_item_options", "food_emolite");
                 });
 
+            modelBuilder.Entity("FoodEmolite.Domain.Entities.OrderReview", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint")
+                        .HasColumnName("id");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
+
+                    b.Property<string>("Comment")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)")
+                        .HasColumnName("comment");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp without time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<long?>("CreatedBy")
+                        .HasColumnType("bigint")
+                        .HasColumnName("created_by");
+
+                    b.Property<long?>("CustomerAccountId")
+                        .HasColumnType("bigint")
+                        .HasColumnName("customer_account_id");
+
+                    b.Property<long?>("CustomerId")
+                        .HasColumnType("bigint")
+                        .HasColumnName("customer_id");
+
+                    b.Property<string>("ImagePublicIds")
+                        .HasColumnType("text")
+                        .HasColumnName("image_public_ids");
+
+                    b.Property<long>("OrderId")
+                        .HasColumnType("bigint")
+                        .HasColumnName("order_id");
+
+                    b.Property<short>("Rating")
+                        .HasColumnType("smallint")
+                        .HasColumnName("rating");
+
+                    b.Property<string>("Reasons")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)")
+                        .HasColumnName("reasons");
+
+                    b.Property<string>("RefCode")
+                        .HasColumnType("text")
+                        .HasColumnName("ref_code");
+
+                    b.Property<string>("StoreRefCode")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("store_ref_code");
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("timestamp without time zone")
+                        .HasColumnName("updated_at");
+
+                    b.Property<long?>("UpdatedBy")
+                        .HasColumnType("bigint")
+                        .HasColumnName("updated_by");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("OrderId")
+                        .IsUnique();
+
+                    b.HasIndex("StoreRefCode", "Rating");
+
+                    b.ToTable("order_reviews", "food_emolite");
+                });
+
             modelBuilder.Entity("FoodEmolite.Domain.Entities.PaymentTransaction", b =>
                 {
                     b.Property<long>("Id")
@@ -1369,6 +1866,10 @@ namespace FoodEmolite.Infrastructure.Persistence.Migrations
                     b.Property<decimal?>("MaxDiscountAmount")
                         .HasColumnType("numeric")
                         .HasColumnName("max_discount_amount");
+
+                    b.Property<int?>("MaxUsageCount")
+                        .HasColumnType("integer")
+                        .HasColumnName("max_usage_count");
 
                     b.Property<string>("Name")
                         .IsRequired()

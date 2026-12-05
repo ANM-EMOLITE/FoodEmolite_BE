@@ -14,6 +14,10 @@ namespace FoodEmolite.Application.Services;
 
 public class ProfileService : IProfileService
 {
+    private static readonly System.Text.RegularExpressions.Regex VnPhoneRegex = new(@"^(0|\+84)\d{9,10}$");
+    private const int MaxBankAccounts = 5;
+    private static readonly string[] Genders = ["Nam", "Nữ", "Khác"];
+
     private readonly IUnitOfWork _unitOfWork;
     private readonly ICloudinaryService _cloudinaryService;
 
@@ -48,6 +52,8 @@ public class ProfileService : IProfileService
             .Where(x =>
                 x.AccountId == currentUserId &&
                 x.IsActive)
+            .OrderByDescending(x => x.IsDefault)
+            .ThenBy(x => x.CreatedAt)
             .ToListAsync();
 
         var store = await repoStore.FirstOrDefaultAsync(x =>
@@ -234,6 +240,10 @@ public class ProfileService : IProfileService
         if (existed is not null)
             return BaseResponse<AccountProfileDto>.Fail("Profile already exists");
 
+        var error = ValidateProfile(request.FullName, request.PhoneNumber, request.Gender, request.DateOfBirth, request.Address);
+        if (error != null)
+            return BaseResponse<AccountProfileDto>.Fail(error);
+
         string? avatarFileRefCode = null;
 
         if (request.AvatarUrl != null && request.AvatarUrl.Length > 0)
@@ -251,11 +261,11 @@ public class ProfileService : IProfileService
         {
             RefCode = currentUserRefCode,
             AccountId = currentUserId,
-            FullName = request.FullName,
-            PhoneNumber = request.PhoneNumber,
-            Gender = request.Gender,
+            FullName = request.FullName.Trim(),
+            PhoneNumber = NormalizePhone(request.PhoneNumber),
+            Gender = string.IsNullOrWhiteSpace(request.Gender) ? null : request.Gender.Trim(),
             DateOfBirth = request.DateOfBirth,
-            Address = request.Address,
+            Address = string.IsNullOrWhiteSpace(request.Address) ? null : request.Address.Trim(),
             AvatarUrl = avatarFileRefCode,
             CreatedBy = currentUserId
         };
@@ -289,6 +299,10 @@ public class ProfileService : IProfileService
         if (profile is null)
             return BaseResponse<AccountProfileDto>.Fail("Profile not found");
 
+        var error = ValidateProfile(request.FullName, request.PhoneNumber, request.Gender, request.DateOfBirth, request.Address);
+        if (error != null)
+            return BaseResponse<AccountProfileDto>.Fail(error);
+
         if (request.AvatarUrl != null && request.AvatarUrl.Length > 0)
         {
             var uploadResult = await _cloudinaryService.UploadStoreImageAsync(
@@ -301,11 +315,11 @@ public class ProfileService : IProfileService
         }
 
         profile.RefCode = currentUserRefCode;
-        profile.FullName = request.FullName;
-        profile.PhoneNumber = request.PhoneNumber;
-        profile.Gender = request.Gender;
+        profile.FullName = request.FullName.Trim();
+        profile.PhoneNumber = NormalizePhone(request.PhoneNumber);
+        profile.Gender = string.IsNullOrWhiteSpace(request.Gender) ? null : request.Gender.Trim();
         profile.DateOfBirth = request.DateOfBirth;
-        profile.Address = request.Address;
+        profile.Address = string.IsNullOrWhiteSpace(request.Address) ? null : request.Address.Trim();
         profile.UpdatedAt = DateTimeHelper.VnNow;
         profile.UpdatedBy = currentUserId;
 
@@ -330,7 +344,23 @@ public class ProfileService : IProfileService
 
     public async Task<BaseResponse<BankAccountDto>> CreateBankAccountAsync(long currentUserId, string currentUserRefCode, CreateBankAccountRequestDto request)
     {
+        var (bankError, accountNumber, accountHolderName) = NormalizeBankAccount(request.BankCode, request.AccountNumber, request.AccountHolderName);
+        if (bankError != null)
+            return BaseResponse<BankAccountDto>.Fail(bankError);
+        request.AccountNumber = accountNumber;
+        request.AccountHolderName = accountHolderName;
+
         var repoBank = _unitOfWork.GetRepository<BankAccount>();
+
+        var activeCount = await repoBank.Query().CountAsync(x => x.AccountId == currentUserId && x.IsActive);
+        if (activeCount >= MaxBankAccounts)
+            return BaseResponse<BankAccountDto>.Fail($"Chỉ lưu được tối đa {MaxBankAccounts} tài khoản ngân hàng");
+
+        if (await repoBank.Query().AnyAsync(x => x.AccountId == currentUserId && x.IsActive && x.BankCode == request.BankCode && x.AccountNumber == request.AccountNumber))
+            return BaseResponse<BankAccountDto>.Fail("Tài khoản ngân hàng này đã được thêm");
+
+        if (activeCount == 0)
+            request.IsDefault = true;
 
         if (request.IsDefault)
         {
@@ -385,15 +415,27 @@ public class ProfileService : IProfileService
 
     public async Task<BaseResponse<BankAccountDto>> UpdateBankAccountAsync(long currentUserId, string currentUserRefCode, UpdateBankAccountRequestDto request)
     {
+        var (bankError, accountNumber, accountHolderName) = NormalizeBankAccount(request.BankCode, request.AccountNumber, request.AccountHolderName);
+        if (bankError != null)
+            return BaseResponse<BankAccountDto>.Fail(bankError);
+        request.AccountNumber = accountNumber;
+        request.AccountHolderName = accountHolderName;
+
         var repoBank = _unitOfWork.GetRepository<BankAccount>();
 
         var bankAccount = await repoBank.FirstOrDefaultAsync(x =>
+            x.Id == request.Id &&
             x.AccountId == currentUserId &&
-            x.RefCode == currentUserRefCode &&
             x.IsActive);
 
         if (bankAccount is null)
-            return BaseResponse<BankAccountDto>.Fail("Bank account not found");
+            return BaseResponse<BankAccountDto>.Fail("Không tìm thấy tài khoản ngân hàng");
+
+        if (await repoBank.Query().AnyAsync(x => x.Id != bankAccount.Id && x.AccountId == currentUserId && x.IsActive && x.BankCode == request.BankCode && x.AccountNumber == request.AccountNumber))
+            return BaseResponse<BankAccountDto>.Fail("Tài khoản ngân hàng này đã được thêm");
+
+        if (bankAccount.IsDefault)
+            request.IsDefault = true;
 
         if (request.IsDefault)
         {
@@ -439,5 +481,88 @@ public class ProfileService : IProfileService
             IsDefault = bankAccount.IsDefault,
             IsActive = bankAccount.IsActive
         });
+    }
+
+    public async Task<BaseResponse<string>> DeleteBankAccountAsync(long currentUserId, long id)
+    {
+        var repoBank = _unitOfWork.GetRepository<BankAccount>();
+
+        var bankAccount = await repoBank.FirstOrDefaultAsync(x => x.Id == id && x.AccountId == currentUserId && x.IsActive);
+        if (bankAccount is null)
+            return BaseResponse<string>.Fail("Không tìm thấy tài khoản ngân hàng");
+
+        var others = await repoBank.Query()
+            .Where(x => x.AccountId == currentUserId && x.IsActive && x.Id != id)
+            .OrderByDescending(x => x.CreatedAt)
+            .ToListAsync();
+
+        if (others.Count == 0 && await _unitOfWork.GetRepository<Store>().Query().AnyAsync(x => x.OwnerAccountId == currentUserId && !x.IsDeleted && x.AllowBankTransfer))
+            return BaseResponse<string>.Fail("Cửa hàng đang bật chuyển khoản. Hãy tắt chuyển khoản hoặc thêm tài khoản khác trước khi xoá");
+
+        var now = DateTimeHelper.VnNow;
+
+        bankAccount.IsActive = false;
+        bankAccount.IsDefault = false;
+        bankAccount.UpdatedAt = now;
+        bankAccount.UpdatedBy = currentUserId;
+        repoBank.Update(bankAccount);
+
+        if (others.Count > 0 && !others.Any(x => x.IsDefault))
+        {
+            others[0].IsDefault = true;
+            others[0].UpdatedAt = now;
+            others[0].UpdatedBy = currentUserId;
+            repoBank.Update(others[0]);
+        }
+
+        await _unitOfWork.SaveChangesAsync();
+
+        return BaseResponse<string>.Success("Đã xoá tài khoản ngân hàng");
+    }
+
+    private static (string? Error, string AccountNumber, string AccountHolderName) NormalizeBankAccount(string? bankCode, string? accountNumber, string? accountHolderName)
+    {
+        var number = System.Text.RegularExpressions.Regex.Replace(accountNumber ?? "", @"\s", "");
+        var holder = new string((accountHolderName ?? "").Replace('đ', 'd').Replace('Đ', 'D')
+            .Normalize(System.Text.NormalizationForm.FormD)
+            .Where(c => System.Globalization.CharUnicodeInfo.GetUnicodeCategory(c) != System.Globalization.UnicodeCategory.NonSpacingMark)
+            .ToArray()).ToUpperInvariant();
+        holder = System.Text.RegularExpressions.Regex.Replace(holder, @"\s+", " ").Trim();
+
+        string? error = null;
+        if (string.IsNullOrWhiteSpace(bankCode))
+            error = "Vui lòng chọn ngân hàng";
+        else if (!System.Text.RegularExpressions.Regex.IsMatch(number, @"^\d{6,19}$"))
+            error = "Số tài khoản gồm 6–19 chữ số";
+        else if (!System.Text.RegularExpressions.Regex.IsMatch(holder, @"^[A-Z ]{2,100}$"))
+            error = "Tên chủ tài khoản chỉ gồm chữ in hoa không dấu";
+
+        return (error, number, holder);
+    }
+
+    private static string? NormalizePhone(string? phone)
+        => string.IsNullOrWhiteSpace(phone) ? null : System.Text.RegularExpressions.Regex.Replace(phone, @"[\s.\-]", "");
+
+    private static string? ValidateProfile(string? fullName, string? phone, string? gender, DateOnly? dateOfBirth, string? address)
+    {
+        if (string.IsNullOrWhiteSpace(fullName))
+            return "Vui lòng nhập họ tên";
+        if (fullName.Trim().Length > 100)
+            return "Họ tên tối đa 100 ký tự";
+
+        var normalizedPhone = NormalizePhone(phone);
+        if (normalizedPhone != null && !VnPhoneRegex.IsMatch(normalizedPhone))
+            return "Số điện thoại không hợp lệ";
+
+        if (!string.IsNullOrWhiteSpace(gender) && !Genders.Contains(gender.Trim()))
+            return "Giới tính chỉ được là Nam, Nữ hoặc Khác";
+
+        if (dateOfBirth != null && (dateOfBirth > DateOnly.FromDateTime(DateTimeHelper.VnNow) || dateOfBirth < new DateOnly(1900, 1, 1)))
+            return "Ngày sinh không hợp lệ";
+
+        if (address?.Trim().Length > 255)
+            return "Địa chỉ tối đa 255 ký tự";
+
+        return null;
     }
 }

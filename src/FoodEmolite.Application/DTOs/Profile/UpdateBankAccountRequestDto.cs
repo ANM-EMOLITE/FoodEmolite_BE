@@ -2,6 +2,8 @@
 
 public class UpdateBankAccountRequestDto
 {
+    public long Id { get; set; }
+
     public string BankName { get; set; }
 
     public string? BankCode { get; set; }

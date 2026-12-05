@@ -24,6 +24,10 @@ namespace FoodEmolite.Application.DTOs.Order
 
         public string? Note { get; set; }
 
+        public string? CancelReason { get; set; }
+
+        public decimal LoyaltyDiscount { get; set; }
+
         public DateTime CreatedAt { get; set; }
 
         /// <summary>POS | WEB_USER | WEB_GUEST</summary>

@@ -9,5 +9,6 @@ namespace FoodEmolite.Application.ExternalService.Interfaces
         Task<BaseResponse<string>> UploadProfileImageAsync(IFormFile file);
         Task<BaseResponse<string>> UploadProductImageAsync(IFormFile file);
         Task<BaseResponse<string>> UploadStoreImageAsync(IFormFile file);
+        Task<string> UploadReviewImageAsync(IFormFile file);
     }
 }

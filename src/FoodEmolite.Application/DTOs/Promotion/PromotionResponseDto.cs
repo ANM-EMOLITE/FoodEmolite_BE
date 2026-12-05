@@ -26,6 +26,10 @@ public class PromotionResponseDto
     public decimal? DiscountValue { get; set; }
     public decimal? MaxDiscountAmount { get; set; }
 
+    public int? MaxUsageCount { get; set; }
+
+    public int UsedCount { get; set; }
+
     public DateTime CreatedAt { get; set; }
 
     public List<PromotionFixedPriceItemResponseDto> FixedPriceItems { get; set; } = new();

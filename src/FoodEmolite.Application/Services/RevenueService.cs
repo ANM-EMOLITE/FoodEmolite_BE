@@ -115,7 +115,15 @@ public class RevenueService : IRevenueService
                 TotalCost = orderCosts.Values.Sum(),
                 TotalProfit = totalRevenue - orderCosts.Values.Sum(),
                 LineChart = lineChart,
-                PieChart = pieChart
+                PieChart = pieChart,
+                PeakHours = Enumerable.Range(0, 24)
+                    .Select(hour => new RevenueHourDto
+                    {
+                        Hour = hour,
+                        Orders = paidOrders.Count(x => x.CreatedAt.Hour == hour),
+                        Revenue = paidOrders.Where(x => x.CreatedAt.Hour == hour).Sum(x => x.TotalAmount)
+                    })
+                    .ToList()
             });
     }
 

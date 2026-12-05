@@ -93,5 +93,13 @@ namespace FoodEmolite.API.Controllers
 
             return Ok(result);
         }
+
+        [HttpDelete("bank-accounts/{id}")]
+        public async Task<IActionResult> DeleteBankAccount(long id)
+        {
+            var result = await _profileService.DeleteBankAccountAsync(CurrentUserId!.Value, id);
+
+            return Ok(result);
+        }
     }
 }

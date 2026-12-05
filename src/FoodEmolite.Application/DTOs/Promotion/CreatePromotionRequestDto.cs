@@ -36,6 +36,8 @@ public class CreatePromotionRequestDto
     public decimal? DiscountValue { get; set; }
     public decimal? MaxDiscountAmount { get; set; }
 
+    public int? MaxUsageCount { get; set; }
+
     public List<PromotionFixedPriceItemRequestDto> FixedPriceItems { get; set; } = new();
     public List<PromotionDiscountItemRequestDto> DiscountItems { get; set; } = new();
     public List<PromotionGiftItemRequestDto> GiftItems { get; set; } = new();

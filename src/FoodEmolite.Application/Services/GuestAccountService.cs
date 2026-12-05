@@ -32,6 +32,9 @@ public class GuestAccountService : IGuestAccountService
             || !await _unitOfWork.GetRepository<Account>().AnyAsync(x => x.Id == accountId && x.Role == CustomerRole && x.IsActive && !x.IsDeleted))
             return BaseResponse<GuestSyncPreviewDto>.Success(result);
 
+        if (await IsLinkedToOtherDeviceAsync(accountId, deviceId))
+            return BaseResponse<GuestSyncPreviewDto>.Success(result);
+
         var customers = await _unitOfWork.GetRepository<Customer>().Query().AsNoTracking()
             .Where(x => x.DeviceId == deviceId && x.LinkedAccountId == null)
             .OrderByDescending(x => x.Id)
@@ -56,6 +59,15 @@ public class GuestAccountService : IGuestAccountService
             || result.Balance > 0
             || await _unitOfWork.GetRepository<WalletTopupRequest>().AnyAsync(x => walletIds.Contains(x.WalletId));
 
+        if (result.NeedsSync)
+        {
+            result.AccountBalance = await _unitOfWork.GetRepository<Wallet>().Query()
+                .Where(x => x.CustomerAccountId == accountId)
+                .SumAsync(x => x.Balance);
+            result.AccountOrderCount = await _unitOfWork.GetRepository<Order>().Query()
+                .CountAsync(x => x.CustomerAccountId == accountId);
+        }
+
         return BaseResponse<GuestSyncPreviewDto>.Success(result);
     }
 
@@ -69,6 +81,9 @@ public class GuestAccountService : IGuestAccountService
 
         if (account is null || account.Role != CustomerRole)
             return BaseResponse<GuestSyncResultDto>.Fail("Tài khoản không thể đồng bộ dữ liệu khách vãng lai");
+
+        if (await IsLinkedToOtherDeviceAsync(accountId, deviceId))
+            return BaseResponse<GuestSyncResultDto>.Fail("Tài khoản đã được đồng bộ với một thiết bị khác, mỗi tài khoản chỉ đồng bộ được 1 thiết bị");
 
         var repoCustomer = _unitOfWork.GetRepository<Customer>();
         var repoWallet = _unitOfWork.GetRepository<Wallet>();
@@ -106,6 +121,24 @@ public class GuestAccountService : IGuestAccountService
                 .SetProperty(x => x.CustomerId, (long?)null));
 
         await _unitOfWork.GetRepository<PromotionRedemption>().Query()
+            .Where(x => x.CustomerAccountId == null && customerIds.Contains(x.CustomerId))
+            .ExecuteUpdateAsync(s => s
+                .SetProperty(x => x.CustomerAccountId, accountId)
+                .SetProperty(x => x.CustomerId, (long?)null));
+
+        await _unitOfWork.GetRepository<LoyaltyTransaction>().Query()
+            .Where(x => x.CustomerAccountId == null && customerIds.Contains(x.CustomerId))
+            .ExecuteUpdateAsync(s => s
+                .SetProperty(x => x.CustomerAccountId, accountId)
+                .SetProperty(x => x.CustomerId, (long?)null));
+
+        await _unitOfWork.GetRepository<LoyaltyVoucher>().Query()
+            .Where(x => x.CustomerAccountId == null && customerIds.Contains(x.CustomerId))
+            .ExecuteUpdateAsync(s => s
+                .SetProperty(x => x.CustomerAccountId, accountId)
+                .SetProperty(x => x.CustomerId, (long?)null));
+
+        await _unitOfWork.GetRepository<OrderReview>().Query()
             .Where(x => x.CustomerAccountId == null && customerIds.Contains(x.CustomerId))
             .ExecuteUpdateAsync(s => s
                 .SetProperty(x => x.CustomerAccountId, accountId)
@@ -169,4 +202,7 @@ public class GuestAccountService : IGuestAccountService
             Balance = movedBalance
         }, "Đã đồng bộ dữ liệu vào tài khoản của bạn");
     }
+
+    private Task<bool> IsLinkedToOtherDeviceAsync(long accountId, string deviceId)
+        => _unitOfWork.GetRepository<Customer>().AnyAsync(x => x.LinkedAccountId == accountId && x.DeviceId != deviceId);
 }

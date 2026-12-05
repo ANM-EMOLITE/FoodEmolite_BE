@@ -16,5 +16,13 @@ namespace FoodEmolite.Application.DTOs.Revenue
 
         public List<RevenueLineChartDto> LineChart { get; set; } = [];
         public List<RevenuePieChartDto> PieChart { get; set; } = [];
+        public List<RevenueHourDto> PeakHours { get; set; } = [];
+    }
+
+    public class RevenueHourDto
+    {
+        public int Hour { get; set; }
+        public int Orders { get; set; }
+        public decimal Revenue { get; set; }
     }
 }

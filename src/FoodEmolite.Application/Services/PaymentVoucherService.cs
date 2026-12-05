@@ -169,9 +169,21 @@ public class PaymentVoucherService : IPaymentVoucherService
         if (!await _storeFinanceService.ChangeBalanceAsync(store.RefCode, StoreBalanceTransactionType.PaymentVoucher, -voucher.Amount, voucher.OrderId, $"Phiếu chi {voucher.Code}: {reason}", currentUserId))
             return BaseResponse<string>.Fail("Số dư cửa hàng không đủ để chi vào ví khách, vui lòng nộp tiền cho hệ thống hoặc trả trực tiếp cho khách");
 
+        var debtClosed = request.OrderId != null && await _unitOfWork.GetRepository<OrderDebt>().Query()
+            .Where(x => x.OrderId == request.OrderId && x.StoreRefCode == store.RefCode && x.Type == OrderDebtType.StoreOwes
+                        && x.Status == OrderDebtStatus.Open && x.Amount <= voucher.Amount)
+            .ExecuteUpdateAsync(s => s
+                .SetProperty(x => x.Status, OrderDebtStatus.Resolved)
+                .SetProperty(x => x.ResolveMethod, OrderDebtResolveMethod.Wallet)
+                .SetProperty(x => x.ResolvedAt, voucher.CreatedAt)
+                .SetProperty(x => x.Note, $"Đã chi vào ví bằng phiếu {voucher.Code}")
+                .SetProperty(x => x.UpdatedAt, voucher.CreatedAt)
+                .SetProperty(x => x.UpdatedBy, currentUserId)) > 0;
+
         await _activityLogService.LogAgentActionAsync(currentUserId, null, "CREATE_PAYMENT_VOUCHER",
             $"Tạo phiếu chi \"{voucher.Code}\" {voucher.Amount:N0}đ vào ví khách \"{customerName}\""
-            + (orderCode != null ? $", đơn \"{orderCode}\"" : "") + $": {reason}",
+            + (orderCode != null ? $", đơn \"{orderCode}\"" : "") + $": {reason}"
+            + (debtClosed ? ", đã xử lý ghi nợ của đơn" : ""),
             store.RefCode, "PAYMENT_VOUCHER", voucher.Id);
 
         return BaseResponse<string>.Success(voucher.Code, $"Đã chi {voucher.Amount:N0}đ vào ví khách");
@@ -211,6 +223,20 @@ public class PaymentVoucherService : IPaymentVoucherService
             return BaseResponse<string>.Fail("Số tiền này đã được trừ cho đơn đặt hộ, không thể huỷ phiếu chi");
 
         await _storeFinanceService.ChangeBalanceAsync(store.RefCode, StoreBalanceTransactionType.PaymentVoucher, voucher.Amount, voucher.OrderId, $"Huỷ phiếu chi {voucher.Code}", currentUserId);
+
+        if (voucher.OrderId != null)
+        {
+            var debtNote = $"Đã chi vào ví bằng phiếu {voucher.Code}";
+            await _unitOfWork.GetRepository<OrderDebt>().Query()
+                .Where(x => x.OrderId == voucher.OrderId && x.StoreRefCode == store.RefCode && x.Status == OrderDebtStatus.Resolved && x.Note == debtNote)
+                .ExecuteUpdateAsync(s => s
+                    .SetProperty(x => x.Status, OrderDebtStatus.Open)
+                    .SetProperty(x => x.ResolveMethod, (OrderDebtResolveMethod?)null)
+                    .SetProperty(x => x.ResolvedAt, (DateTime?)null)
+                    .SetProperty(x => x.Note, $"Mở lại do huỷ phiếu chi {voucher.Code}")
+                    .SetProperty(x => x.UpdatedAt, now)
+                    .SetProperty(x => x.UpdatedBy, currentUserId));
+        }
 
         await _activityLogService.LogAgentActionAsync(currentUserId, null, "CANCEL_PAYMENT_VOUCHER",
             $"Huỷ phiếu chi \"{voucher.Code}\", thu lại {voucher.Amount:N0}đ từ ví khách",
