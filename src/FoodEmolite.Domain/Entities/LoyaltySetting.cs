@@ -9,9 +9,6 @@ public class LoyaltySetting : BaseEntity
     [Column("store_ref_code")]
     public string StoreRefCode { get; set; } = string.Empty;
 
-    [Column("is_enabled")]
-    public bool IsEnabled { get; set; }
-
     [Column("order_points")]
     public int OrderPoints { get; set; }
 

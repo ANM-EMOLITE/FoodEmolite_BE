@@ -20,6 +20,7 @@ public class CustomerDetailDto
     public decimal TotalSpent { get; set; }
     public DateTime? FirstOrderAt { get; set; }
     public DateTime? LastOrderAt { get; set; }
+    public int LoyaltyPoints { get; set; }
     public List<CustomerRecentOrderDto> RecentOrders { get; set; } = [];
 }
 

@@ -19,6 +19,7 @@ public class CustomerListItemDto
     public decimal TotalSpent { get; set; }
     public DateTime? LastOrderAt { get; set; }
     public decimal WalletBalance { get; set; }
+    public int LoyaltyPoints { get; set; }
 
     public string StoreRefCode { get; set; } = string.Empty;
     public string StoreName { get; set; } = string.Empty;

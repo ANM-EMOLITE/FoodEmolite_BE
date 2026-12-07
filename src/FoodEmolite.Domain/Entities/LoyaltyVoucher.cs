@@ -1,10 +1,11 @@
+using FoodEmolite.Domain.Enums;
 using FoodEmolite.Shared.Entities;
 using System.ComponentModel.DataAnnotations;
 using System.ComponentModel.DataAnnotations.Schema;
 
 namespace FoodEmolite.Domain.Entities;
 
-/// <summary>Voucher khách nhận khi đổi điểm; lưu lại điều kiện của quà tại thời điểm đổi. Status: AVAILABLE, USED.</summary>
+/// <summary>Voucher khách nhận khi đổi điểm; lưu lại điều kiện của quà tại thời điểm đổi.</summary>
 [Table("loyalty_vouchers", Schema = "food_emolite")]
 public class LoyaltyVoucher : BaseEntity
 {
@@ -25,8 +26,7 @@ public class LoyaltyVoucher : BaseEntity
     public string Name { get; set; } = string.Empty;
 
     [Column("reward_type")]
-    [MaxLength(20)]
-    public string RewardType { get; set; } = string.Empty;
+    public LoyaltyRewardType RewardType { get; set; }
 
     [Column("points_cost")]
     public int PointsCost { get; set; }
@@ -47,8 +47,7 @@ public class LoyaltyVoucher : BaseEntity
     public string? StoreFoodIds { get; set; }
 
     [Column("status")]
-    [MaxLength(20)]
-    public string Status { get; set; } = string.Empty;
+    public LoyaltyVoucherStatus Status { get; set; }
 
     [Column("used_order_id")]
     public long? UsedOrderId { get; set; }

@@ -1,10 +1,11 @@
+using FoodEmolite.Domain.Enums;
 using FoodEmolite.Shared.Entities;
 using System.ComponentModel.DataAnnotations;
 using System.ComponentModel.DataAnnotations.Schema;
 
 namespace FoodEmolite.Domain.Entities;
 
-/// <summary>Quà đổi điểm do đại lý cấu hình. RewardType: FREE_ITEM, BUY_X_GET_Y, DISCOUNT.</summary>
+/// <summary>Quà đổi điểm do đại lý cấu hình.</summary>
 [Table("loyalty_rewards", Schema = "food_emolite")]
 public class LoyaltyReward : BaseEntity
 {
@@ -16,8 +17,7 @@ public class LoyaltyReward : BaseEntity
     public string Name { get; set; } = string.Empty;
 
     [Column("reward_type")]
-    [MaxLength(20)]
-    public string RewardType { get; set; } = string.Empty;
+    public LoyaltyRewardType RewardType { get; set; }
 
     [Column("points_cost")]
     public int PointsCost { get; set; }

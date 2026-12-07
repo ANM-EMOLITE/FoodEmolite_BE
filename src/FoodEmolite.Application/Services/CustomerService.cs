@@ -58,6 +58,11 @@ public class CustomerService : ICustomerService
             .AsNoTracking()
             .Where(x => x.StoreRefCode == store.RefCode);
 
+        var loyaltyQuery = _unitOfWork.GetRepository<LoyaltyTransaction>()
+            .Query()
+            .AsNoTracking()
+            .Where(x => x.StoreRefCode == store.RefCode);
+
         var detail = new CustomerDetailDto { RefCode = refCode, IsGuest = isGuest };
 
         if (isGuest)
@@ -68,6 +73,7 @@ public class CustomerService : ICustomerService
                 return BaseResponse<CustomerDetailDto>.Fail("Không tìm thấy khách hàng");
 
             orderQuery = orderQuery.Where(x => x.CustomerAccountId == null && x.CustomerId == customer.Id);
+            loyaltyQuery = loyaltyQuery.Where(x => x.CustomerAccountId == null && x.CustomerId == customer.Id);
             detail.CustomerCode = customer.CustomerCode;
             detail.CustomerName = customer.CustomerName;
         }
@@ -81,6 +87,7 @@ public class CustomerService : ICustomerService
             var profile = await _unitOfWork.GetRepository<AccountProfile>().FirstOrDefaultAsync(x => x.AccountId == account.Id);
 
             orderQuery = orderQuery.Where(x => x.CustomerAccountId == account.Id);
+            loyaltyQuery = loyaltyQuery.Where(x => x.CustomerAccountId == account.Id);
             detail.CustomerName = !string.IsNullOrWhiteSpace(profile?.FullName) ? profile!.FullName : account.Username;
             detail.PhoneNumber = profile?.PhoneNumber;
             detail.Email = account.Email;
@@ -103,6 +110,7 @@ public class CustomerService : ICustomerService
         detail.TotalSpent = orders.Where(x => x.OrderStatus == OrderStatus.Paid).Sum(x => x.TotalAmount);
         detail.FirstOrderAt = orders.Min(x => x.CreatedAt);
         detail.LastOrderAt = orders.Max(x => x.CreatedAt);
+        detail.LoyaltyPoints = await loyaltyQuery.SumAsync(x => x.Points);
 
         detail.RecentOrders = await orderQuery
             .OrderByDescending(x => x.CreatedAt)
@@ -133,11 +141,18 @@ public class CustomerService : ICustomerService
         var repoWallet = _unitOfWork.GetRepository<Wallet>();
 
         var orderQuery = repoOrder.Query().AsNoTracking();
+        var loyaltyQuery = _unitOfWork.GetRepository<LoyaltyTransaction>().Query().AsNoTracking();
 
         if (!string.IsNullOrWhiteSpace(storeRefCode))
         {
             orderQuery = orderQuery.Where(x => x.StoreRefCode == storeRefCode);
+            loyaltyQuery = loyaltyQuery.Where(x => x.StoreRefCode == storeRefCode);
         }
+
+        var points = await loyaltyQuery
+            .GroupBy(x => new { x.StoreRefCode, x.CustomerAccountId, x.CustomerId })
+            .Select(g => new { g.Key.StoreRefCode, g.Key.CustomerAccountId, g.Key.CustomerId, Points = g.Sum(x => x.Points) })
+            .ToListAsync();
 
         var orders = await (
             from o in orderQuery
@@ -199,6 +214,7 @@ public class CustomerService : ICustomerService
                     TotalSpent = group.Where(x => x.OrderStatus == OrderStatus.Paid).Sum(x => x.TotalAmount),
                     LastOrderAt = group.Max(x => x.CreatedAt),
                     WalletBalance = accountWallets.GetValueOrDefault(group.Key.AccountId),
+                    LoyaltyPoints = points.Where(x => x.StoreRefCode == group.Key.StoreRefCode && x.CustomerAccountId == group.Key.AccountId).Sum(x => x.Points),
                     StoreRefCode = group.Key.StoreRefCode,
                     StoreName = group.Key.StoreName
                 });
@@ -241,6 +257,7 @@ public class CustomerService : ICustomerService
                     TotalSpent = group.Where(x => x.OrderStatus == OrderStatus.Paid).Sum(x => x.TotalAmount),
                     LastOrderAt = group.Max(x => x.CreatedAt),
                     WalletBalance = guestWallets.GetValueOrDefault(group.Key.CustomerId),
+                    LoyaltyPoints = points.Where(x => x.StoreRefCode == group.Key.StoreRefCode && x.CustomerAccountId == null && x.CustomerId == group.Key.CustomerId).Sum(x => x.Points),
                     StoreRefCode = group.Key.StoreRefCode,
                     StoreName = group.Key.StoreName
                 });
@@ -281,6 +298,10 @@ public class CustomerService : ICustomerService
             "lastorderat" => request.Asc
                 ? filtered.OrderBy(x => x.LastOrderAt)
                 : filtered.OrderByDescending(x => x.LastOrderAt),
+
+            "loyaltypoints" => request.Asc
+                ? filtered.OrderBy(x => x.LoyaltyPoints)
+                : filtered.OrderByDescending(x => x.LoyaltyPoints),
 
             "walletbalance" => request.Asc
                 ? filtered.OrderBy(x => x.WalletBalance)

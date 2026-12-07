@@ -20,7 +20,7 @@ foreach (var source in builder.Configuration.Sources.OfType<JsonConfigurationSou
 {
     source.ReloadOnChange = false;
 }
-builder.Services.AddControllers();
+builder.Services.AddControllers(options => options.Filters.Add<RequestValidationFilter>());
 
 builder.Services.AddHttpContextAccessor();
 
@@ -63,6 +63,7 @@ builder.Services.AddScoped<IRealtimeNotificationService, RealtimeNotificationSer
 builder.Services.AddHostedService<PromotionStatusScheduler>();
 builder.Services.AddHostedService<OrderLinkExpiryScheduler>();
 builder.Services.AddHostedService<OrderDebtScheduler>();
+builder.Services.AddHostedService<MonthlyRevenueReportScheduler>();
 
 builder.Services
     .AddAuthentication(JwtBearerDefaults.AuthenticationScheme)

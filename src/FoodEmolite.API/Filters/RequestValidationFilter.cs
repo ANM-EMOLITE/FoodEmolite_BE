@@ -1,0 +1,29 @@
+using FluentValidation;
+using FoodEmolite.Shared.Responses;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Mvc.Filters;
+
+namespace FoodEmolite.API.Filters;
+
+public class RequestValidationFilter : IAsyncActionFilter
+{
+    public async Task OnActionExecutionAsync(ActionExecutingContext context, ActionExecutionDelegate next)
+    {
+        foreach (var argument in context.ActionArguments.Values)
+        {
+            if (argument is null) continue;
+
+            var validatorType = typeof(IValidator<>).MakeGenericType(argument.GetType());
+            if (context.HttpContext.RequestServices.GetService(validatorType) is not IValidator validator) continue;
+
+            var result = await validator.ValidateAsync(new ValidationContext<object>(argument), context.HttpContext.RequestAborted);
+            if (!result.IsValid)
+            {
+                context.Result = new OkObjectResult(BaseResponse<string>.Fail(result.Errors[0].ErrorMessage));
+                return;
+            }
+        }
+
+        await next();
+    }
+}

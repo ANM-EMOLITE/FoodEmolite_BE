@@ -12,18 +12,9 @@ namespace FoodEmolite.Application.Services;
 
 public class LoyaltyService : ILoyaltyService
 {
-    public const string FreeItem = "FREE_ITEM";
-    public const string BuyXGetY = "BUY_X_GET_Y";
-    public const string Discount = "DISCOUNT";
-    private const string Available = "AVAILABLE";
-    private const string Used = "USED";
-    private const string TypeOrder = "ORDER";
-    private const string TypeReview = "REVIEW";
-    private const string TypeRedeem = "REDEEM";
     private const int DefaultPoints = 10;
     private const int MaxSettingPoints = 10000;
     private const int MaxRewards = 20;
-    private static readonly string[] RewardTypes = { FreeItem, BuyXGetY, Discount };
 
     private readonly IUnitOfWork _unitOfWork;
 
@@ -69,7 +60,6 @@ public class LoyaltyService : ILoyaltyService
             setting.UpdatedBy = currentUserId;
         }
 
-        setting.IsEnabled = request.IsEnabled;
         setting.OrderPoints = request.OrderPoints;
         setting.ReviewPoints = request.ReviewPoints;
         setting.ReviewImagePoints = request.ReviewImagePoints;
@@ -98,25 +88,6 @@ public class LoyaltyService : ILoyaltyService
 
         var name = request.Name?.Trim() ?? string.Empty;
         var foodIds = request.StoreFoodIds.Distinct().ToList();
-
-        if (name.Length == 0 || name.Length > 100)
-            return BaseResponse<LoyaltyRewardDto>.Fail("Tên quà bắt buộc và tối đa 100 ký tự");
-
-        if (!RewardTypes.Contains(request.RewardType))
-            return BaseResponse<LoyaltyRewardDto>.Fail("Loại quà không hợp lệ");
-
-        if (request.PointsCost <= 0 || request.PointsCost > 1_000_000)
-            return BaseResponse<LoyaltyRewardDto>.Fail("Số điểm cần đổi phải từ 1 đến 1.000.000");
-
-        if (request.RewardType == Discount && (request.DiscountAmount is not > 0 || request.DiscountAmount > 10_000_000))
-            return BaseResponse<LoyaltyRewardDto>.Fail("Số tiền giảm phải lớn hơn 0 và tối đa 10.000.000đ");
-
-        if (request.RewardType == FreeItem && request.MaxItemPrice is <= 0)
-            return BaseResponse<LoyaltyRewardDto>.Fail("Giá trị món tặng tối đa phải lớn hơn 0");
-
-        if (request.RewardType == BuyXGetY
-            && (request.BuyQuantity is not (>= 1 and <= 99) || request.GetQuantity is not (>= 1 and <= 99)))
-            return BaseResponse<LoyaltyRewardDto>.Fail("Số lượng mua và tặng phải từ 1 đến 99");
 
         if (foodIds.Count > 0)
         {
@@ -153,11 +124,11 @@ public class LoyaltyService : ILoyaltyService
         reward.Name = name;
         reward.RewardType = request.RewardType;
         reward.PointsCost = request.PointsCost;
-        reward.DiscountAmount = request.RewardType == Discount ? request.DiscountAmount : null;
-        reward.MaxItemPrice = request.RewardType == FreeItem ? request.MaxItemPrice : null;
-        reward.BuyQuantity = request.RewardType == BuyXGetY ? request.BuyQuantity : null;
-        reward.GetQuantity = request.RewardType == BuyXGetY ? request.GetQuantity : null;
-        reward.StoreFoodIds = request.RewardType != Discount && foodIds.Count > 0 ? string.Join(',', foodIds) : null;
+        reward.DiscountAmount = request.RewardType == LoyaltyRewardType.Discount ? request.DiscountAmount : null;
+        reward.MaxItemPrice = request.RewardType == LoyaltyRewardType.FreeItem ? request.MaxItemPrice : null;
+        reward.BuyQuantity = request.RewardType == LoyaltyRewardType.BuyXGetY ? request.BuyQuantity : null;
+        reward.GetQuantity = request.RewardType == LoyaltyRewardType.BuyXGetY ? request.GetQuantity : null;
+        reward.StoreFoodIds = request.RewardType != LoyaltyRewardType.Discount && foodIds.Count > 0 ? string.Join(',', foodIds) : null;
         reward.IsActive = request.IsActive;
 
         await _unitOfWork.SaveChangesAsync();
@@ -195,11 +166,10 @@ public class LoyaltyService : ILoyaltyService
         var setting = await GetSettingEntityAsync(storeRefCode);
         var result = new CustomerLoyaltyDto
         {
-            IsEnabled = setting.IsEnabled,
             OrderPoints = setting.OrderPoints,
             ReviewPoints = setting.ReviewPoints,
             ReviewImagePoints = setting.ReviewImagePoints,
-            Rewards = setting.IsEnabled ? await LoadRewardsAsync(storeRefCode, true) : new List<LoyaltyRewardDto>()
+            Rewards = await LoadRewardsAsync(storeRefCode, true)
         };
 
         var (customerAccountId, customerId) = await ResolveCustomerAsync(accountId, deviceId);
@@ -218,7 +188,7 @@ public class LoyaltyService : ILoyaltyService
 
         var vouchers = await OwnedVouchers(storeRefCode, customerAccountId, customerId)
             .AsNoTracking()
-            .Where(x => x.Status == Available)
+            .Where(x => x.Status == LoyaltyVoucherStatus.Available)
             .OrderBy(x => x.Id)
             .ToListAsync();
 
@@ -248,11 +218,6 @@ public class LoyaltyService : ILoyaltyService
 
     public async Task<BaseResponse<string>> RedeemAsync(long? accountId, RedeemLoyaltyRewardRequestDto request)
     {
-        var setting = await GetSettingEntityAsync(request.StoreRefCode);
-
-        if (!setting.IsEnabled)
-            return BaseResponse<string>.Fail("Cửa hàng chưa bật tích điểm");
-
         var (customerAccountId, customerId) = await ResolveCustomerAsync(accountId, request.DeviceId);
 
         if (customerAccountId == null && customerId == null)
@@ -292,7 +257,7 @@ public class LoyaltyService : ILoyaltyService
             BuyQuantity = reward.BuyQuantity,
             GetQuantity = reward.GetQuantity,
             StoreFoodIds = reward.StoreFoodIds,
-            Status = Available,
+            Status = LoyaltyVoucherStatus.Available,
             CreatedAt = now,
             CreatedBy = customerAccountId
         };
@@ -306,7 +271,7 @@ public class LoyaltyService : ILoyaltyService
             CustomerAccountId = customerAccountId,
             CustomerId = customerId,
             Points = -reward.PointsCost,
-            Type = TypeRedeem,
+            Type = LoyaltyTransactionType.Redeem,
             VoucherId = voucher.Id,
             Note = $"Đổi quà: {reward.Name}",
             CreatedAt = now,
@@ -327,7 +292,7 @@ public class LoyaltyService : ILoyaltyService
             return (null, 0, "Không tìm thấy voucher");
 
         var claimed = await OwnedVouchers(storeRefCode, customerAccountId, customerId)
-            .Where(x => x.Id == voucherId && x.Status == Available)
+            .Where(x => x.Id == voucherId && x.Status == LoyaltyVoucherStatus.Available)
             .ExecuteUpdateAsync(s => s.SetProperty(x => x.UpdatedAt, DateTimeHelper.VnNow));
 
         if (claimed == 0)
@@ -343,7 +308,7 @@ public class LoyaltyService : ILoyaltyService
 
     public async Task UseVoucherAsync(LoyaltyVoucher voucher, long orderId)
     {
-        voucher.Status = Used;
+        voucher.Status = LoyaltyVoucherStatus.Used;
         voucher.UsedOrderId = orderId;
         voucher.UsedAt = DateTimeHelper.VnNow;
         await _unitOfWork.SaveChangesAsync();
@@ -358,7 +323,7 @@ public class LoyaltyService : ILoyaltyService
             await _unitOfWork.GetRepository<LoyaltyVoucher>().Query()
                 .Where(x => x.Id == order.LoyaltyVoucherId && x.UsedOrderId == order.Id)
                 .ExecuteUpdateAsync(s => s
-                    .SetProperty(x => x.Status, Available)
+                    .SetProperty(x => x.Status, LoyaltyVoucherStatus.Available)
                     .SetProperty(x => x.UsedOrderId, (long?)null)
                     .SetProperty(x => x.UsedAt, (DateTime?)null)
                     .SetProperty(x => x.UpdatedAt, now));
@@ -369,7 +334,7 @@ public class LoyaltyService : ILoyaltyService
         var customerId = order.CustomerAccountId == null ? order.CustomerId : null;
         var repo = _unitOfWork.GetRepository<LoyaltyTransaction>();
         var earned = await repo.Query()
-            .Where(x => x.OrderId == order.Id && x.Type == TypeOrder)
+            .Where(x => x.OrderId == order.Id && x.Type == LoyaltyTransactionType.Order)
             .SumAsync(x => x.Points);
 
         int change;
@@ -382,7 +347,7 @@ public class LoyaltyService : ILoyaltyService
 
             var setting = await GetSettingEntityAsync(order.StoreRefCode!);
 
-            if (!setting.IsEnabled || setting.OrderPoints <= 0)
+            if (setting.OrderPoints <= 0)
                 return;
 
             change = setting.OrderPoints;
@@ -403,7 +368,7 @@ public class LoyaltyService : ILoyaltyService
             CustomerAccountId = order.CustomerAccountId,
             CustomerId = customerId,
             Points = change,
-            Type = TypeOrder,
+            Type = LoyaltyTransactionType.Order,
             OrderId = order.Id,
             Note = note,
             CreatedAt = now
@@ -414,9 +379,6 @@ public class LoyaltyService : ILoyaltyService
     public async Task<int> AwardReviewAsync(OrderReview review, bool hasImage)
     {
         var setting = await GetSettingEntityAsync(review.StoreRefCode);
-
-        if (!setting.IsEnabled)
-            return 0;
 
         var points = setting.ReviewPoints + (hasImage ? setting.ReviewImagePoints : 0);
 
@@ -429,7 +391,7 @@ public class LoyaltyService : ILoyaltyService
             CustomerAccountId = review.CustomerAccountId,
             CustomerId = review.CustomerId,
             Points = points,
-            Type = TypeReview,
+            Type = LoyaltyTransactionType.Review,
             OrderId = review.OrderId,
             Note = hasImage ? "Đánh giá đơn hàng kèm ảnh" : "Đánh giá đơn hàng",
             CreatedAt = DateTimeHelper.VnNow,
@@ -451,10 +413,10 @@ public class LoyaltyService : ILoyaltyService
 
         var discount = voucher.RewardType switch
         {
-            Discount => voucher.DiscountAmount ?? 0,
-            FreeItem => eligible.Select(x => voucher.MaxItemPrice is > 0 ? Math.Min(x.UnitPrice, voucher.MaxItemPrice.Value) : x.UnitPrice)
+            LoyaltyRewardType.Discount => voucher.DiscountAmount ?? 0,
+            LoyaltyRewardType.FreeItem => eligible.Select(x => voucher.MaxItemPrice is > 0 ? Math.Min(x.UnitPrice, voucher.MaxItemPrice.Value) : x.UnitPrice)
                 .DefaultIfEmpty(0).Max(),
-            BuyXGetY => eligible
+            LoyaltyRewardType.BuyXGetY => eligible
                 .Where(x => x.Quantity >= (voucher.BuyQuantity ?? 1) + (voucher.GetQuantity ?? 1))
                 .Select(x => x.UnitPrice * (voucher.GetQuantity ?? 1))
                 .DefaultIfEmpty(0).Max(),
@@ -547,7 +509,6 @@ public class LoyaltyService : ILoyaltyService
 
     private static LoyaltySettingDto ToSettingDto(LoyaltySetting setting) => new()
     {
-        IsEnabled = setting.IsEnabled,
         OrderPoints = setting.OrderPoints,
         ReviewPoints = setting.ReviewPoints,
         ReviewImagePoints = setting.ReviewImagePoints

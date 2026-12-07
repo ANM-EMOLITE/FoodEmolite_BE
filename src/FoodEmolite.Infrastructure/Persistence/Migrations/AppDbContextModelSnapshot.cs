@@ -885,10 +885,8 @@ namespace FoodEmolite.Infrastructure.Persistence.Migrations
                         .HasColumnType("text")
                         .HasColumnName("ref_code");
 
-                    b.Property<string>("RewardType")
-                        .IsRequired()
-                        .HasMaxLength(20)
-                        .HasColumnType("character varying(20)")
+                    b.Property<short>("RewardType")
+                        .HasColumnType("smallint")
                         .HasColumnName("reward_type");
 
                     b.Property<string>("StoreFoodIds")
@@ -931,10 +929,6 @@ namespace FoodEmolite.Infrastructure.Persistence.Migrations
                     b.Property<long?>("CreatedBy")
                         .HasColumnType("bigint")
                         .HasColumnName("created_by");
-
-                    b.Property<bool>("IsEnabled")
-                        .HasColumnType("boolean")
-                        .HasColumnName("is_enabled");
 
                     b.Property<int>("OrderPoints")
                         .HasColumnType("integer")
@@ -1020,10 +1014,8 @@ namespace FoodEmolite.Infrastructure.Persistence.Migrations
                         .HasColumnType("text")
                         .HasColumnName("store_ref_code");
 
-                    b.Property<string>("Type")
-                        .IsRequired()
-                        .HasMaxLength(20)
-                        .HasColumnType("character varying(20)")
+                    b.Property<short>("Type")
+                        .HasColumnType("smallint")
                         .HasColumnName("type");
 
                     b.Property<DateTime?>("UpdatedAt")
@@ -1108,16 +1100,12 @@ namespace FoodEmolite.Infrastructure.Persistence.Migrations
                         .HasColumnType("bigint")
                         .HasColumnName("reward_id");
 
-                    b.Property<string>("RewardType")
-                        .IsRequired()
-                        .HasMaxLength(20)
-                        .HasColumnType("character varying(20)")
+                    b.Property<short>("RewardType")
+                        .HasColumnType("smallint")
                         .HasColumnName("reward_type");
 
-                    b.Property<string>("Status")
-                        .IsRequired()
-                        .HasMaxLength(20)
-                        .HasColumnType("character varying(20)")
+                    b.Property<short>("Status")
+                        .HasColumnType("smallint")
                         .HasColumnName("status");
 
                     b.Property<string>("StoreFoodIds")
@@ -1154,6 +1142,56 @@ namespace FoodEmolite.Infrastructure.Persistence.Migrations
                     b.HasIndex("StoreRefCode", "CustomerId");
 
                     b.ToTable("loyalty_vouchers", "food_emolite");
+                });
+
+            modelBuilder.Entity("FoodEmolite.Domain.Entities.MonthlyRevenueReport", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint")
+                        .HasColumnName("id");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp without time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<long?>("CreatedBy")
+                        .HasColumnType("bigint")
+                        .HasColumnName("created_by");
+
+                    b.Property<string>("RefCode")
+                        .HasColumnType("text")
+                        .HasColumnName("ref_code");
+
+                    b.Property<DateTime>("ReportMonth")
+                        .HasColumnType("timestamp without time zone")
+                        .HasColumnName("report_month");
+
+                    b.Property<string>("SentToEmail")
+                        .HasColumnType("text")
+                        .HasColumnName("sent_to_email");
+
+                    b.Property<string>("StoreRefCode")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("store_ref_code");
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("timestamp without time zone")
+                        .HasColumnName("updated_at");
+
+                    b.Property<long?>("UpdatedBy")
+                        .HasColumnType("bigint")
+                        .HasColumnName("updated_by");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("StoreRefCode", "ReportMonth")
+                        .IsUnique();
+
+                    b.ToTable("monthly_revenue_reports", "food_emolite");
                 });
 
             modelBuilder.Entity("FoodEmolite.Domain.Entities.Order", b =>

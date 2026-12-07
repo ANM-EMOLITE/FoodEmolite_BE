@@ -1,10 +1,11 @@
+using FoodEmolite.Domain.Enums;
 using FoodEmolite.Shared.Entities;
 using System.ComponentModel.DataAnnotations;
 using System.ComponentModel.DataAnnotations.Schema;
 
 namespace FoodEmolite.Domain.Entities;
 
-/// <summary>Sổ cộng/trừ điểm. Type: ORDER, REVIEW, REDEEM. Điểm hiện có = tổng Points.</summary>
+/// <summary>Sổ cộng/trừ điểm. Điểm hiện có = tổng Points.</summary>
 [Table("loyalty_transactions", Schema = "food_emolite")]
 public class LoyaltyTransaction : BaseEntity
 {
@@ -21,8 +22,7 @@ public class LoyaltyTransaction : BaseEntity
     public int Points { get; set; }
 
     [Column("type")]
-    [MaxLength(20)]
-    public string Type { get; set; } = string.Empty;
+    public LoyaltyTransactionType Type { get; set; }
 
     [Column("order_id")]
     public long? OrderId { get; set; }

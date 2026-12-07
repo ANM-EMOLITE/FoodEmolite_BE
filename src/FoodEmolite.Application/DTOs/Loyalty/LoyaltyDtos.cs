@@ -1,8 +1,9 @@
+using FoodEmolite.Domain.Enums;
+
 namespace FoodEmolite.Application.DTOs.Loyalty;
 
 public class LoyaltySettingDto
 {
-    public bool IsEnabled { get; set; }
     public int OrderPoints { get; set; }
     public int ReviewPoints { get; set; }
     public int ReviewImagePoints { get; set; }
@@ -11,7 +12,7 @@ public class LoyaltySettingDto
 public class SaveLoyaltyRewardRequestDto
 {
     public string Name { get; set; } = string.Empty;
-    public string RewardType { get; set; } = string.Empty;
+    public LoyaltyRewardType RewardType { get; set; }
     public int PointsCost { get; set; }
     public decimal? DiscountAmount { get; set; }
     public decimal? MaxItemPrice { get; set; }
@@ -25,7 +26,7 @@ public class LoyaltyRewardDto
 {
     public long Id { get; set; }
     public string Name { get; set; } = string.Empty;
-    public string RewardType { get; set; } = string.Empty;
+    public LoyaltyRewardType RewardType { get; set; }
     public int PointsCost { get; set; }
     public decimal? DiscountAmount { get; set; }
     public decimal? MaxItemPrice { get; set; }
@@ -40,7 +41,7 @@ public class LoyaltyVoucherDto
 {
     public long Id { get; set; }
     public string Name { get; set; } = string.Empty;
-    public string RewardType { get; set; } = string.Empty;
+    public LoyaltyRewardType RewardType { get; set; }
     public int PointsCost { get; set; }
     public decimal? DiscountAmount { get; set; }
     public decimal? MaxItemPrice { get; set; }
@@ -55,14 +56,13 @@ public class LoyaltyTransactionDto
 {
     public long Id { get; set; }
     public int Points { get; set; }
-    public string Type { get; set; } = string.Empty;
+    public LoyaltyTransactionType Type { get; set; }
     public string? Note { get; set; }
     public DateTime CreatedAt { get; set; }
 }
 
 public class CustomerLoyaltyDto
 {
-    public bool IsEnabled { get; set; }
     public int Points { get; set; }
     public int OrderPoints { get; set; }
     public int ReviewPoints { get; set; }
