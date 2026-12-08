@@ -9,6 +9,8 @@ namespace FoodEmolite.Application.ExternalService
 {
     public class CloudinaryService : ICloudinaryService
     {
+        private static readonly Transformation UploadLimit = new Transformation().Width(1280).Height(1280).Crop("limit").Quality("auto");
+
         private readonly Cloudinary _imageCloudinary;
 
         public CloudinaryService(CloudinaryImageService imageService)
@@ -34,7 +36,8 @@ namespace FoodEmolite.Application.ExternalService
             var uploadParams = new ImageUploadParams
             {
                 File = new FileDescription(file.FileName, stream),
-                Folder = "FOOD_PROJECT/IMAGES/PROFILES"
+                Folder = "FOOD_PROJECT/IMAGES/PROFILES",
+                Transformation = UploadLimit
             };
 
             var result = await _imageCloudinary.UploadAsync(uploadParams);
@@ -63,7 +66,8 @@ namespace FoodEmolite.Application.ExternalService
             var uploadParams = new ImageUploadParams
             {
                 File = new FileDescription(file.FileName, stream),
-                Folder = "FOOD_PROJECT/IMAGES/PRODUCTS"
+                Folder = "FOOD_PROJECT/IMAGES/PRODUCTS",
+                Transformation = UploadLimit
             };
 
             var result = await _imageCloudinary.UploadAsync(uploadParams);
@@ -90,7 +94,8 @@ namespace FoodEmolite.Application.ExternalService
             var result = await _imageCloudinary.UploadAsync(new ImageUploadParams
             {
                 File = new FileDescription(file.FileName, stream),
-                Folder = "FOOD_PROJECT/IMAGES/REVIEWS"
+                Folder = "FOOD_PROJECT/IMAGES/REVIEWS",
+                Transformation = UploadLimit
             });
 
             if (result.Error != null || result.PublicId == null)
@@ -106,7 +111,8 @@ namespace FoodEmolite.Application.ExternalService
             var uploadParams = new ImageUploadParams
             {
                 File = new FileDescription(file.FileName, stream),
-                Folder = "FOOD_PROJECT/IMAGES/STORES"
+                Folder = "FOOD_PROJECT/IMAGES/STORES",
+                Transformation = UploadLimit
             };
 
             var result = await _imageCloudinary.UploadAsync(uploadParams);

@@ -291,18 +291,6 @@ public class InventoryService : IInventoryService
         if (store is null)
             return BaseResponse<string>.Fail("Store not found");
 
-        if (request.Items is null || request.Items.Count == 0)
-            return BaseResponse<string>.Fail("Phiếu nhập phải có ít nhất 1 món");
-
-        if (request.Items.Any(x => x.Quantity <= 0))
-            return BaseResponse<string>.Fail("Số lượng nhập phải lớn hơn 0");
-
-        if (request.Items.Any(x => x.UnitCost < 0))
-            return BaseResponse<string>.Fail("Giá nhập không được âm");
-
-        if (request.Items.GroupBy(x => x.StoreFoodId).Any(g => g.Count() > 1))
-            return BaseResponse<string>.Fail("Mỗi món chỉ được xuất hiện 1 lần trong phiếu");
-
         var repoFood = _unitOfWork.GetRepository<StoreFood>();
         var foodIds = request.Items.Select(x => x.StoreFoodId).ToList();
 
@@ -498,15 +486,6 @@ public class InventoryService : IInventoryService
 
         if (store is null)
             return BaseResponse<string>.Fail("Store not found");
-
-        if (request.Items is null || request.Items.Count == 0)
-            return BaseResponse<string>.Fail("Phiếu kiểm kho phải có ít nhất 1 món");
-
-        if (request.Items.Any(x => x.ActualQuantity < 0))
-            return BaseResponse<string>.Fail("Số lượng thực tế không được âm");
-
-        if (request.Items.GroupBy(x => x.StoreFoodId).Any(g => g.Count() > 1))
-            return BaseResponse<string>.Fail("Mỗi món chỉ được xuất hiện 1 lần trong phiếu");
 
         var repoFood = _unitOfWork.GetRepository<StoreFood>();
         var foodIds = request.Items.Select(x => x.StoreFoodId).ToList();

@@ -46,9 +46,6 @@ public class StoreFoodService : IStoreFoodService
 
         request.StoreRefCode = store.RefCode!;
 
-        if (request.Quantity < 0 || request.Price < 0 || request.CostPrice < 0)
-            return BaseResponse<string>.Fail("Giá và số lượng không được âm");
-
         if (!await IsCategoryOfStoreAsync(request.StoreFoodCategoryId, store.RefCode!))
             return BaseResponse<string>.Fail("Danh mục không thuộc cửa hàng");
 
@@ -257,17 +254,11 @@ public class StoreFoodService : IStoreFoodService
         if (storeFood is null)
             return BaseResponse<string>.Fail("Store food not found");
 
-        if (request.Quantity < 0 || request.Price < 0 || request.CostPrice < 0)
-            return BaseResponse<string>.Fail("Giá và số lượng không được âm");
-
         if (!await IsCategoryOfStoreAsync(request.StoreFoodCategoryId, store.RefCode!))
             return BaseResponse<string>.Fail("Danh mục không thuộc cửa hàng");
 
         var oldFoodName = storeFood.FoodName;
         var changes = new ChangeSummary();
-
-        if (string.IsNullOrWhiteSpace(request.ProductCode))
-            return BaseResponse<string>.Fail("Mã sản phẩm không được để trống");
 
         var newProductCode = request.ProductCode.Trim();
 

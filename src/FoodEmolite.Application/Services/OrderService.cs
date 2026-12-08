@@ -1,3 +1,4 @@
+using FoodEmolite.Application.DTOs.Email;
 using FoodEmolite.Application.DTOs.Loyalty;
 using FoodEmolite.Application.DTOs.Notification;
 using FoodEmolite.Application.Helpers;
@@ -35,6 +36,7 @@ public class OrderService : IOrderService
     private readonly IStoreFinanceService _storeFinanceService;
     private readonly ICustomerNotificationService _customerNotificationService;
     private readonly ILoyaltyService _loyaltyService;
+    private readonly ICustomerOrderEmailService _customerOrderEmailService;
 
     public OrderService(
         IUnitOfWork unitOfWork,
@@ -48,9 +50,11 @@ public class OrderService : IOrderService
         IWalletService walletService,
         IStoreFinanceService storeFinanceService,
         ICustomerNotificationService customerNotificationService,
-        ILoyaltyService loyaltyService)
+        ILoyaltyService loyaltyService,
+        ICustomerOrderEmailService customerOrderEmailService)
     {
         _loyaltyService = loyaltyService;
+        _customerOrderEmailService = customerOrderEmailService;
         _customerNotificationService = customerNotificationService;
         _walletService = walletService;
         _storeFinanceService = storeFinanceService;
@@ -1253,6 +1257,8 @@ public class OrderService : IOrderService
 
         if (request.NewStatus == OrderStatus.Paid)
         {
+            _customerOrderEmailService.QueueOrder(order.Id, CustomerOrderEmailKind.Paid);
+
             var confirmerName = await GetCustomerDisplayNameAsync(currentUserId);
 
             await _activityLogService.LogAsync(
@@ -1311,6 +1317,7 @@ public class OrderService : IOrderService
         await _unitOfWork.SaveChangesAsync();
         await NotifyCustomerOrderChangedAsync(order);
         await _loyaltyService.SyncOrderAsync(order);
+        _customerOrderEmailService.QueueOrder(order.Id, CustomerOrderEmailKind.Paid);
 
         await _realtimeNotificationService.SendToStoreGroupAsync(order.StoreRefCode!, "OrderPaid", new OrderStatusChangedDto
         {
@@ -1350,12 +1357,6 @@ public class OrderService : IOrderService
 
         if (order.OrderStatus == OrderStatus.Paid)
             return BaseResponse<string>.Fail("Đơn đã thanh toán, không thể cập nhật giá");
-
-        if (request.Items == null || !request.Items.Any())
-            return BaseResponse<string>.Fail("Danh sách món không được để trống");
-
-        if (request.Items.Any(x => x.UnitPrice < 0))
-            return BaseResponse<string>.Fail("Giá không được âm");
 
         if (!await LockOrderAsync(order))
             return BaseResponse<string>.Fail(OrderChangedMessage);
@@ -1504,6 +1505,7 @@ public class OrderService : IOrderService
 
         await NotifyCustomerOrderChangedAsync(order);
         await _loyaltyService.SyncOrderAsync(order);
+        _customerOrderEmailService.QueueOrder(order.Id, CustomerOrderEmailKind.CancelledByStore);
         await _customerNotificationService.CreateForOrderAsync(order, CustomerNotificationTypes.OrderCancelled,
             $"Lý do: {reason}" + (refundedToWallet ? ". Đã hoàn tiền vào ví của bạn" : wasPaid ? ". Cửa hàng sẽ liên hệ hoàn tiền cho bạn" : ""));
         await BroadcastFoodQuantitiesAsync(order.StoreRefCode, restoredFoods);
@@ -1719,6 +1721,7 @@ public class OrderService : IOrderService
         await _unitOfWork.SaveChangesAsync();
         await NotifyCustomerOrderChangedAsync(order);
         await _loyaltyService.SyncOrderAsync(order);
+        _customerOrderEmailService.QueueOrder(order.Id, CustomerOrderEmailKind.Paid);
 
         await _activityLogService.LogAsync(
             "Agent",
@@ -2023,6 +2026,7 @@ public class OrderService : IOrderService
 
         await _storeFinanceService.VoidCustomerOwesAsync(order, null);
         await _loyaltyService.SyncOrderAsync(order);
+        _customerOrderEmailService.QueueOrder(order.Id, CustomerOrderEmailKind.CancelledByCustomer);
         await BroadcastFoodQuantitiesAsync(order.StoreRefCode, restoredFoods);
 
         await _activityLogService.LogAsync(
@@ -2553,6 +2557,7 @@ public class OrderService : IOrderService
         // Lưu thông báo trước để chủ cửa hàng vẫn xem được sau khi reload / lúc offline, rồi mới đẩy realtime.
         var notification = await _storeNotificationService.CreateNewOrderAsync(order, customerName);
         await _customerNotificationService.CreateForOrderAsync(order, CustomerNotificationTypes.OrderCreated);
+        _customerOrderEmailService.QueueOrder(order.Id, order.OrderStatus == OrderStatus.Paid ? CustomerOrderEmailKind.Paid : CustomerOrderEmailKind.Created);
 
         await _realtimeNotificationService.NotifyNewOrderAsync(new NewOrderNotificationDto
         {

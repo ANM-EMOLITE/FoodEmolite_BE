@@ -21,9 +21,11 @@ public class OrderReviewService : IOrderReviewService
     private readonly IUnitOfWork _unitOfWork;
     private readonly ICloudinaryService _cloudinaryService;
     private readonly ILoyaltyService _loyaltyService;
+    private readonly ICustomerOrderEmailService _customerOrderEmailService;
 
-    public OrderReviewService(IUnitOfWork unitOfWork, ICloudinaryService cloudinaryService, ILoyaltyService loyaltyService)
+    public OrderReviewService(IUnitOfWork unitOfWork, ICloudinaryService cloudinaryService, ILoyaltyService loyaltyService, ICustomerOrderEmailService customerOrderEmailService)
     {
+        _customerOrderEmailService = customerOrderEmailService;
         _loyaltyService = loyaltyService;
         _unitOfWork = unitOfWork;
         _cloudinaryService = cloudinaryService;
@@ -183,6 +185,7 @@ public class OrderReviewService : IOrderReviewService
         await _unitOfWork.SaveChangesAsync();
 
         var points = await _loyaltyService.AwardReviewAsync(review, publicIds.Count > 0);
+        _customerOrderEmailService.QueueReview(review.Id, points);
         var items = await MapAsync(repoReview.Query().Where(x => x.Id == review.Id));
 
         return BaseResponse<OrderReviewDto>.Success(items.First(),

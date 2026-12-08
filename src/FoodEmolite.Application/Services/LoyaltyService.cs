@@ -13,7 +13,7 @@ namespace FoodEmolite.Application.Services;
 public class LoyaltyService : ILoyaltyService
 {
     private const int DefaultPoints = 10;
-    private const int MaxSettingPoints = 10000;
+
     private const int MaxRewards = 20;
 
     private readonly IUnitOfWork _unitOfWork;
@@ -41,9 +41,6 @@ public class LoyaltyService : ILoyaltyService
 
         if (store is null)
             return BaseResponse<LoyaltySettingDto>.Fail("Store not found");
-
-        if (new[] { request.OrderPoints, request.ReviewPoints, request.ReviewImagePoints }.Any(x => x < 0 || x > MaxSettingPoints))
-            return BaseResponse<LoyaltySettingDto>.Fail($"Số điểm cộng phải từ 0 đến {MaxSettingPoints:N0}");
 
         var repo = _unitOfWork.GetRepository<LoyaltySetting>();
         var setting = await repo.FirstOrDefaultAsync(x => x.StoreRefCode == store.RefCode);

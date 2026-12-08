@@ -4,6 +4,7 @@ using FoodEmolite.Application.DTOs.Profile;
 using FoodEmolite.Application.DTOs.Store;
 using FoodEmolite.Application.ExternalService.Interfaces;
 using FoodEmolite.Application.Interfaces;
+using FoodEmolite.Application.Validators.Profile;
 using FoodEmolite.Domain.Entities;
 using FoodEmolite.Domain.Interfaces;
 using FoodEmolite.Shared.Responses;
@@ -14,9 +15,7 @@ namespace FoodEmolite.Application.Services;
 
 public class ProfileService : IProfileService
 {
-    private static readonly System.Text.RegularExpressions.Regex VnPhoneRegex = new(@"^(0|\+84)\d{9,10}$");
     private const int MaxBankAccounts = 5;
-    private static readonly string[] Genders = ["Nam", "Nữ", "Khác"];
 
     private readonly IUnitOfWork _unitOfWork;
     private readonly ICloudinaryService _cloudinaryService;
@@ -240,10 +239,6 @@ public class ProfileService : IProfileService
         if (existed is not null)
             return BaseResponse<AccountProfileDto>.Fail("Profile already exists");
 
-        var error = ValidateProfile(request.FullName, request.PhoneNumber, request.Gender, request.DateOfBirth, request.Address);
-        if (error != null)
-            return BaseResponse<AccountProfileDto>.Fail(error);
-
         string? avatarFileRefCode = null;
 
         if (request.AvatarUrl != null && request.AvatarUrl.Length > 0)
@@ -262,7 +257,7 @@ public class ProfileService : IProfileService
             RefCode = currentUserRefCode,
             AccountId = currentUserId,
             FullName = request.FullName.Trim(),
-            PhoneNumber = NormalizePhone(request.PhoneNumber),
+            PhoneNumber = ProfileRules.NormalizePhone(request.PhoneNumber),
             Gender = string.IsNullOrWhiteSpace(request.Gender) ? null : request.Gender.Trim(),
             DateOfBirth = request.DateOfBirth,
             Address = string.IsNullOrWhiteSpace(request.Address) ? null : request.Address.Trim(),
@@ -299,10 +294,6 @@ public class ProfileService : IProfileService
         if (profile is null)
             return BaseResponse<AccountProfileDto>.Fail("Profile not found");
 
-        var error = ValidateProfile(request.FullName, request.PhoneNumber, request.Gender, request.DateOfBirth, request.Address);
-        if (error != null)
-            return BaseResponse<AccountProfileDto>.Fail(error);
-
         if (request.AvatarUrl != null && request.AvatarUrl.Length > 0)
         {
             var uploadResult = await _cloudinaryService.UploadStoreImageAsync(
@@ -316,7 +307,7 @@ public class ProfileService : IProfileService
 
         profile.RefCode = currentUserRefCode;
         profile.FullName = request.FullName.Trim();
-        profile.PhoneNumber = NormalizePhone(request.PhoneNumber);
+        profile.PhoneNumber = ProfileRules.NormalizePhone(request.PhoneNumber);
         profile.Gender = string.IsNullOrWhiteSpace(request.Gender) ? null : request.Gender.Trim();
         profile.DateOfBirth = request.DateOfBirth;
         profile.Address = string.IsNullOrWhiteSpace(request.Address) ? null : request.Address.Trim();
@@ -538,31 +529,5 @@ public class ProfileService : IProfileService
             error = "Tên chủ tài khoản chỉ gồm chữ in hoa không dấu";
 
         return (error, number, holder);
-    }
-
-    private static string? NormalizePhone(string? phone)
-        => string.IsNullOrWhiteSpace(phone) ? null : System.Text.RegularExpressions.Regex.Replace(phone, @"[\s.\-]", "");
-
-    private static string? ValidateProfile(string? fullName, string? phone, string? gender, DateOnly? dateOfBirth, string? address)
-    {
-        if (string.IsNullOrWhiteSpace(fullName))
-            return "Vui lòng nhập họ tên";
-        if (fullName.Trim().Length > 100)
-            return "Họ tên tối đa 100 ký tự";
-
-        var normalizedPhone = NormalizePhone(phone);
-        if (normalizedPhone != null && !VnPhoneRegex.IsMatch(normalizedPhone))
-            return "Số điện thoại không hợp lệ";
-
-        if (!string.IsNullOrWhiteSpace(gender) && !Genders.Contains(gender.Trim()))
-            return "Giới tính chỉ được là Nam, Nữ hoặc Khác";
-
-        if (dateOfBirth != null && (dateOfBirth > DateOnly.FromDateTime(DateTimeHelper.VnNow) || dateOfBirth < new DateOnly(1900, 1, 1)))
-            return "Ngày sinh không hợp lệ";
-
-        if (address?.Trim().Length > 255)
-            return "Địa chỉ tối đa 255 ký tự";
-
-        return null;
     }
 }

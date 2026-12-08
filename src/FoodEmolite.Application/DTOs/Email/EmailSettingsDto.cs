@@ -13,6 +13,9 @@ public class EmailSettingsDto
     public string BrevoApiKey { get; set; } = string.Empty;
 
     public int TimeoutSeconds { get; set; } = 15;
+
+    /// <summary>URL web FoodEmolite, vd https://food.emolite.id.vn — dùng cho nút trong mail gửi đại lý.</summary>
+    public string FoodWebUrl { get; set; } = string.Empty;
 }
 
 /// <summary>Người nhận thông báo phía admin (tài khoản admin nằm bên MusicEmolite nên cấu hình email ở đây).</summary>

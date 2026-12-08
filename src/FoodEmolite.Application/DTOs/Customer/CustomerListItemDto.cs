@@ -28,6 +28,9 @@ public class CustomerListItemDto
 public class CustomerSearchRequest
 {
     public string? Keyword { get; set; }
+    public bool? IsGuest { get; set; }
+    public DateTime? FromDate { get; set; }
+    public DateTime? ToDate { get; set; }
 
     /// <summary>Chỉ dùng cho admin — lọc theo 1 cửa hàng cụ thể. Null = tất cả cửa hàng.</summary>
     public string? StoreRefCode { get; set; }

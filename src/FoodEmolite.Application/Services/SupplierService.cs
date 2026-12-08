@@ -202,12 +202,7 @@ public class SupplierService : ISupplierService
 
     private async Task<string?> ValidateAsync(string storeRefCode, long? id, SaveSupplierRequestDto request)
     {
-        var name = request.SupplierName?.Trim();
-
-        if (string.IsNullOrWhiteSpace(name))
-            return "Tên nhà cung cấp không được để trống";
-
-        var lowerName = name.ToLower();
+        var lowerName = request.SupplierName.Trim().ToLower();
 
         var existed = await _unitOfWork.GetRepository<Supplier>().AnyAsync(x =>
             x.StoreRefCode == storeRefCode &&

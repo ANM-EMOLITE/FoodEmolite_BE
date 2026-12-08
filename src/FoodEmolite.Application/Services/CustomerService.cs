@@ -285,6 +285,17 @@ public class CustomerService : ICustomerService
                 (x.Email != null && x.Email.ToLower().Contains(lowerKeyword)));
         }
 
+        var search = request.SearchParams;
+
+        if (search?.IsGuest.HasValue == true)
+            filtered = filtered.Where(x => x.IsGuest == search.IsGuest.Value);
+
+        if (search?.FromDate.HasValue == true)
+            filtered = filtered.Where(x => x.LastOrderAt >= search.FromDate.Value.Date);
+
+        if (search?.ToDate.HasValue == true)
+            filtered = filtered.Where(x => x.LastOrderAt < search.ToDate.Value.Date.AddDays(1));
+
         filtered = request.SortBy?.ToLower() switch
         {
             "totalorders" => request.Asc

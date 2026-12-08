@@ -13,8 +13,6 @@ namespace FoodEmolite.Application.Services;
 
 public class PaymentVoucherService : IPaymentVoucherService
 {
-    private const decimal MaxAmount = 50_000_000;
-    private const int MaxReasonLength = 255;
 
     private readonly IUnitOfWork _unitOfWork;
     private readonly IWalletService _walletService;
@@ -97,12 +95,7 @@ public class PaymentVoucherService : IPaymentVoucherService
         if (store is null)
             return BaseResponse<string>.Fail("Store not found");
 
-        if (request.Amount <= 0 || request.Amount > MaxAmount || request.Amount != Math.Truncate(request.Amount))
-            return BaseResponse<string>.Fail($"Số tiền chi phải là số nguyên từ 1đ đến {MaxAmount:N0}đ");
-
-        var reason = request.Reason?.Trim();
-        if (string.IsNullOrWhiteSpace(reason) || reason.Length > MaxReasonLength)
-            return BaseResponse<string>.Fail($"Vui lòng nhập lý do chi (tối đa {MaxReasonLength} ký tự)");
+        var reason = request.Reason!.Trim();
 
         long? accountId = null;
         long? customerId = null;
