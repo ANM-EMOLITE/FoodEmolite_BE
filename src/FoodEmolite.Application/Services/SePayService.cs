@@ -30,6 +30,7 @@ public class SePayService : ISePayService
     private readonly IConfiguration _configuration;
     private readonly IMemoryCache _cache;
     private readonly ILogger<SePayService> _logger;
+    private readonly IRealtimeNotificationService _realtimeNotificationService;
 
     public SePayService(
         IUnitOfWork unitOfWork,
@@ -38,8 +39,10 @@ public class SePayService : ISePayService
         ISePayClient sePayClient,
         IConfiguration configuration,
         IMemoryCache cache,
-        ILogger<SePayService> logger)
+        ILogger<SePayService> logger,
+        IRealtimeNotificationService realtimeNotificationService)
     {
+        _realtimeNotificationService = realtimeNotificationService;
         _sePayClient = sePayClient;
         _configuration = configuration;
         _cache = cache;
@@ -433,6 +436,8 @@ public class SePayService : ISePayService
 
         if (order != null)
             await ConfirmOrderAsync(transaction.Id, order.Id, notification);
+
+        await _realtimeNotificationService.SendToStoreGroupAsync(storeRefCode, "BankTransactionReceived", new { transaction.Id, notification.Amount });
     }
 
     private async Task ConfirmOrderAsync(long transactionId, long orderId, SePayNotificationDto notification)

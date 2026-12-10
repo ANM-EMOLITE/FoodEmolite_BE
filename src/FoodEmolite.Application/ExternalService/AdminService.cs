@@ -1172,7 +1172,8 @@ public class AdminService : IAdminService
                 TotalPrice = orderItem.TotalPrice,
                 OriginalUnitPrice = orderItem.OriginalUnitPrice,
                 PromotionId = orderItem.PromotionId,
-                PromotionName = orderItem.PromotionName
+                PromotionName = orderItem.PromotionName,
+                Note = orderItem.Note
             })
             .ToListAsync();
 

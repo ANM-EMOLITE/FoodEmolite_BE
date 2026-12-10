@@ -281,7 +281,7 @@ public class OrderService : IOrderService
 
             await AddOrderItemsForLineAsync(
                 repoOrderItem, repoOrderItemOption, refCode, order.Id, food, item.Quantity, item.Options, promotionContext, currentUserId,
-                originalSubtotal, totalQuantity);
+                originalSubtotal, totalQuantity, item.Note);
         }
 
         foreach (var gift in selectedGifts)
@@ -605,7 +605,7 @@ public class OrderService : IOrderService
 
             await AddOrderItemsForLineAsync(
                 repoOrderItem, repoOrderItemOption, refCode, order.Id, food, item.Quantity, item.Options, promotionContext, null,
-                originalSubtotal, totalQuantity);
+                originalSubtotal, totalQuantity, item.Note);
         }
 
         foreach (var gift in selectedGifts)
@@ -757,7 +757,8 @@ public class OrderService : IOrderService
                 TotalPrice = orderItem.TotalPrice,
                 OriginalUnitPrice = orderItem.OriginalUnitPrice,
                 PromotionId = orderItem.PromotionId,
-                PromotionName = orderItem.PromotionName
+                PromotionName = orderItem.PromotionName,
+                Note = orderItem.Note
             })
             .ToListAsync();
         await FillOrderItemOptionsAsync(orderItems);
@@ -813,7 +814,8 @@ public class OrderService : IOrderService
                 TotalPrice = orderItem.TotalPrice,
                 OriginalUnitPrice = orderItem.OriginalUnitPrice,
                 PromotionId = orderItem.PromotionId,
-                PromotionName = orderItem.PromotionName
+                PromotionName = orderItem.PromotionName,
+                Note = orderItem.Note
             })
             .ToListAsync();
         await FillOrderItemOptionsAsync(items);
@@ -907,6 +909,7 @@ public class OrderService : IOrderService
                 OriginalUnitPrice = orderItem.OriginalUnitPrice,
                 PromotionId = orderItem.PromotionId,
                 PromotionName = orderItem.PromotionName,
+                Note = orderItem.Note,
                 IsPayLater = food.IsPayLater
             })
             .ToListAsync();
@@ -1174,7 +1177,8 @@ public class OrderService : IOrderService
                 TotalPrice = orderItem.TotalPrice,
                 OriginalUnitPrice = orderItem.OriginalUnitPrice,
                 PromotionId = orderItem.PromotionId,
-                PromotionName = orderItem.PromotionName
+                PromotionName = orderItem.PromotionName,
+                Note = orderItem.Note
             })
             .ToListAsync();
 
@@ -1935,7 +1939,8 @@ public class OrderService : IOrderService
                 TotalPrice = orderItem.TotalPrice,
                 OriginalUnitPrice = orderItem.OriginalUnitPrice,
                 PromotionId = orderItem.PromotionId,
-                PromotionName = orderItem.PromotionName
+                PromotionName = orderItem.PromotionName,
+                Note = orderItem.Note
             })
             .ToListAsync();
         await FillOrderItemOptionsAsync(orderItems);
@@ -2389,7 +2394,8 @@ public class OrderService : IOrderService
         PromotionPricingContext context,
         long? currentUserId,
         decimal originalSubtotal,
-        int totalQuantity)
+        int totalQuantity,
+        string? note)
     {
         var optionAmount = options?.Sum(x => x.AdditionalPrice) ?? 0;
         var (basePrice, basePromotionId, basePromotionName) = GetBasePrice(food, context, originalSubtotal, totalQuantity);
@@ -2402,7 +2408,7 @@ public class OrderService : IOrderService
             await AddSingleOrderItemAsync(
                 repoOrderItem, repoOrderItemOption, refCode, orderId, food.Id, food.CostPrice,
                 1, discountedLineUnitPrice, discountedLineUnitPrice, originalUnitPrice,
-                overrideEntry.PromotionId, overrideEntry.PromotionName, options, currentUserId);
+                overrideEntry.PromotionId, overrideEntry.PromotionName, options, currentUserId, note);
 
             if (quantity > 1)
             {
@@ -2412,7 +2418,7 @@ public class OrderService : IOrderService
                 await AddSingleOrderItemAsync(
                     repoOrderItem, repoOrderItemOption, refCode, orderId, food.Id, food.CostPrice,
                     remainingQuantity, remainingUnitPrice, remainingUnitPrice * remainingQuantity, originalUnitPrice,
-                    basePromotionId, basePromotionName, options, currentUserId);
+                    basePromotionId, basePromotionName, options, currentUserId, note);
             }
         }
         else
@@ -2422,7 +2428,7 @@ public class OrderService : IOrderService
             await AddSingleOrderItemAsync(
                 repoOrderItem, repoOrderItemOption, refCode, orderId, food.Id, food.CostPrice,
                 quantity, unitPrice, unitPrice * quantity, originalUnitPrice,
-                basePromotionId, basePromotionName, options, currentUserId);
+                basePromotionId, basePromotionName, options, currentUserId, note);
         }
     }
 
@@ -2440,7 +2446,8 @@ public class OrderService : IOrderService
         long? promotionId,
         string? promotionName,
         List<CreateOrderItemOptionRequestDto>? options,
-        long? currentUserId)
+        long? currentUserId,
+        string? note)
     {
         var orderItem = new OrderItem
         {
@@ -2454,6 +2461,7 @@ public class OrderService : IOrderService
             OriginalUnitPrice = originalUnitPrice,
             PromotionId = promotionId,
             PromotionName = promotionName,
+            Note = string.IsNullOrWhiteSpace(note) ? null : note.Trim(),
             CreatedAt = DateTimeHelper.VnNow,
             CreatedBy = currentUserId
         };

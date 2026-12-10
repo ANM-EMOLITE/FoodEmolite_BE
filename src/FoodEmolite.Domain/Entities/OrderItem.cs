@@ -1,5 +1,6 @@
 ﻿using FoodEmolite.Shared.Entities;
 using Newtonsoft.Json;
+using System.ComponentModel.DataAnnotations;
 using System.ComponentModel.DataAnnotations.Schema;
 
 namespace FoodEmolite.Domain.Entities;
@@ -37,4 +38,8 @@ public class OrderItem : BaseEntity
     /// <summary>Snapshot tên khuyến mãi tại thời điểm đặt hàng, để hiển thị đúng dù chương trình sau này bị sửa/xoá.</summary>
     [Column("promotion_name")]
     public string? PromotionName { get; set; }
+
+    [Column("note")]
+    [MaxLength(255)]
+    public string? Note { get; set; }
 }

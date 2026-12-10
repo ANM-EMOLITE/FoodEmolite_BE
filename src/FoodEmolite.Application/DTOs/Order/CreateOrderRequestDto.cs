@@ -68,6 +68,8 @@
 
         public int Quantity { get; set; }
 
+        public string? Note { get; set; }
+
         public List<CreateOrderItemOptionRequestDto> Options { get; set; } = new();
     }
 
