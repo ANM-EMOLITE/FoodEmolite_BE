@@ -1547,6 +1547,17 @@ public class OrderService : IOrderService
 
     private async Task NotifyCustomerOrderChangedAsync(Order order)
     {
+        var notification = new OrderStatusChangedDto
+        {
+            OrderId = order.Id,
+            OrderCode = order.OrderCode,
+            OrderStatus = order.OrderStatus,
+            TotalAmount = order.TotalAmount
+        };
+
+        if (!string.IsNullOrWhiteSpace(order.StoreRefCode))
+            await _realtimeNotificationService.SendToStoreGroupAsync(order.StoreRefCode, "StoreOrderStatusChanged", notification);
+
         if (order.OrderSource == OrderSource.Pos && order.PaymentMethod != "WALLET")
             return;
 
@@ -1555,13 +1566,7 @@ public class OrderService : IOrderService
                 .Where(x => x.Id == order.CustomerId).Select(x => x.DeviceId).FirstOrDefaultAsync()
             : null;
 
-        await _realtimeNotificationService.NotifyCustomerOrderStatusChangedAsync(order.CustomerAccountId, deviceId, new OrderStatusChangedDto
-        {
-            OrderId = order.Id,
-            OrderCode = order.OrderCode,
-            OrderStatus = order.OrderStatus,
-            TotalAmount = order.TotalAmount
-        });
+        await _realtimeNotificationService.NotifyCustomerOrderStatusChangedAsync(order.CustomerAccountId, deviceId, notification);
     }
 
     private static bool CanRefundToWallet(Order order)
@@ -2028,6 +2033,7 @@ public class OrderService : IOrderService
         await _loyaltyService.SyncOrderAsync(order);
         _customerOrderEmailService.QueueOrder(order.Id, CustomerOrderEmailKind.CancelledByCustomer);
         await BroadcastFoodQuantitiesAsync(order.StoreRefCode, restoredFoods);
+        await NotifyCustomerOrderChangedAsync(order);
 
         await _activityLogService.LogAsync(
             actorType,
