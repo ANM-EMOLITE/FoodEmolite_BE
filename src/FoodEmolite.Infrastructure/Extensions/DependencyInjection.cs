@@ -15,6 +15,9 @@ public static class DependencyInjection
             .Where(x =>
                 x.IsClass &&
                 !x.IsAbstract &&
+                // SDK 8 sinh kiểu <>z__ReadOnlyArray<T> cho [..] mà không gắn CompilerGenerated, DI không tạo được.
+                !x.IsGenericTypeDefinition &&
+                !x.Name.StartsWith('<') &&
                 !typeof(Exception).IsAssignableFrom(x) &&
                 !x.IsDefined(typeof(CompilerGeneratedAttribute), false))
             .ToList();
