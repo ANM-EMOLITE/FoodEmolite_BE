@@ -64,7 +64,9 @@ public class SePayService : ISePayService
 
         return BaseResponse<SePayStatusDto>.Success(new SePayStatusDto
         {
-            ApiKey = link?.ApiKey,
+            // Nhân viên xem giao dịch cần biết đã kết nối chưa, nhưng không được thấy khoá.
+            ApiKey = store.OwnerAccountId == currentUserId ? link?.ApiKey : null,
+            IsConnected = link?.ApiKey != null,
             HasApiToken = link?.ApiToken != null,
             LastReceivedAt = link?.LastReceivedAt,
             MonthlyTransactions = await _unitOfWork.GetRepository<SePayTransaction>().Query()

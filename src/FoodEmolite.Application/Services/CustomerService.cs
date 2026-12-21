@@ -24,11 +24,7 @@ public class CustomerService : ICustomerService
 
     public async Task<BaseTableResponse<CustomerListItemDto>> GetAgentCustomersAsync(long currentUserId, BaseSearchRequest<CustomerSearchRequest> request)
     {
-        var repoStore = _unitOfWork.GetRepository<Store>();
-
-        var store = await repoStore.FirstOrDefaultAsync(x =>
-            x.OwnerAccountId == currentUserId &&
-            !x.IsDeleted);
+        var store = await _unitOfWork.GetOwnedStoreAsync(currentUserId);
 
         if (store is null)
         {

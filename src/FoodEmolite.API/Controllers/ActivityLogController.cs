@@ -1,3 +1,4 @@
+using FoodEmolite.Application.Permissions;
 using FoodEmolite.API.Filters;
 using FoodEmolite.Application.DTOs.ActivityLog;
 using FoodEmolite.Application.Interfaces;
@@ -20,6 +21,7 @@ public class ActivityLogController : BaseApiController
         _activityLogService = activityLogService;
     }
 
+    [RequirePermission(Permission.ActivityView)]
     [HttpPost("store/search")]
     public async Task<IActionResult> SearchStore([FromBody] BaseSearchRequest<ActivityLogSearchRequest> request)
     {

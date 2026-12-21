@@ -1,3 +1,4 @@
+using FoodEmolite.Application.Permissions;
 using FoodEmolite.API.Filters;
 using FoodEmolite.Application.DTOs.Promotion;
 using FoodEmolite.Application.Interfaces;
@@ -20,6 +21,7 @@ public class PromotionController : BaseApiController
         _promotionService = promotionService;
     }
 
+    [RequirePermission(Permission.PromotionView)]
     [HttpPost("search")]
     public async Task<IActionResult> Search([FromBody] BaseSearchRequest<PromotionSearchRequest> request)
     {
@@ -28,6 +30,7 @@ public class PromotionController : BaseApiController
         return Ok(result);
     }
 
+    [RequirePermission(Permission.PromotionDetail)]
     [HttpGet("{id}")]
     public async Task<IActionResult> GetDetail(long id)
     {
@@ -36,6 +39,7 @@ public class PromotionController : BaseApiController
         return Ok(result);
     }
 
+    [RequirePermission(Permission.PromotionDetail)]
     [HttpGet("{id}/stats")]
     public async Task<IActionResult> GetStats(long id)
     {
@@ -62,6 +66,7 @@ public class PromotionController : BaseApiController
         return Ok(result);
     }
 
+    [RequirePermission(Permission.PromotionCreate)]
     [HttpPost]
     public async Task<IActionResult> Create([FromBody] CreatePromotionRequestDto request)
     {
@@ -70,6 +75,7 @@ public class PromotionController : BaseApiController
         return Ok(result);
     }
 
+    [RequirePermission(Permission.PromotionUpdate)]
     [HttpPut("{id}")]
     public async Task<IActionResult> Update(long id, [FromBody] CreatePromotionRequestDto request)
     {
@@ -78,6 +84,7 @@ public class PromotionController : BaseApiController
         return Ok(result);
     }
 
+    [RequirePermission(Permission.PromotionPause)]
     [HttpPut("{id}/pause")]
     public async Task<IActionResult> Pause(long id)
     {
@@ -86,6 +93,7 @@ public class PromotionController : BaseApiController
         return Ok(result);
     }
 
+    [RequirePermission(Permission.PromotionPause)]
     [HttpPut("{id}/resume")]
     public async Task<IActionResult> Resume(long id)
     {
@@ -94,6 +102,7 @@ public class PromotionController : BaseApiController
         return Ok(result);
     }
 
+    [RequirePermission(Permission.PromotionCancel)]
     [HttpPut("{id}/cancel")]
     public async Task<IActionResult> Cancel(long id)
     {
@@ -102,6 +111,7 @@ public class PromotionController : BaseApiController
         return Ok(result);
     }
 
+    [RequirePermission(Permission.PromotionDelete)]
     [HttpDelete("{id}")]
     public async Task<IActionResult> Delete(long id)
     {

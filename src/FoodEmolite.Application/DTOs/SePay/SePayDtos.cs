@@ -5,6 +5,7 @@ namespace FoodEmolite.Application.DTOs.SePay;
 public class SePayStatusDto
 {
     public string? ApiKey { get; set; }
+    public bool IsConnected { get; set; }
     public bool HasApiToken { get; set; }
     public DateTime? LastReceivedAt { get; set; }
     /// <summary>Số giao dịch SePay đã báo về trong tháng này.</summary>

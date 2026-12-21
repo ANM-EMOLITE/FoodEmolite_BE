@@ -1,3 +1,4 @@
+using FoodEmolite.Application.Helpers;
 using FoodEmolite.Shared.Common;
 ﻿using FoodEmolite.Domain.Enums;
 using FoodEmolite.Application.DTOs.Revenue;
@@ -25,16 +26,13 @@ public class RevenueService : IRevenueService
 
     public async Task<BaseResponse<AgentRevenueResponseDto>> GetAgentRevenueAsync(long currentUserId, RevenueQueryDto request)
     {
-        var repoStore = _unitOfWork.GetRepository<Store>();
         var repoOrder = _unitOfWork.GetRepository<Order>();
 
         var fromDate = request.FromDate?.Date;
         var toDate = request.ToDate?.Date.AddDays(1).AddTicks(-1);
         var groupBy = request.GroupBy?.ToLower() == "month" ? "month" : "day";
 
-        var store = await repoStore.FirstOrDefaultAsync(x =>
-            x.OwnerAccountId == currentUserId &&
-            !x.IsDeleted);
+        var store = await _unitOfWork.GetOwnedStoreAsync(currentUserId);
 
         if (store is null)
         {
@@ -129,11 +127,7 @@ public class RevenueService : IRevenueService
 
     public async Task<BaseResponse<List<TopSellingProductDto>>> GetAgentTopSellingProductsAsync(long currentUserId, RevenueQueryDto request, int top = 10)
     {
-        var repoStore = _unitOfWork.GetRepository<Store>();
-
-        var store = await repoStore.FirstOrDefaultAsync(x =>
-            x.OwnerAccountId == currentUserId &&
-            !x.IsDeleted);
+        var store = await _unitOfWork.GetOwnedStoreAsync(currentUserId);
 
         if (store is null)
             return BaseResponse<List<TopSellingProductDto>>.Fail("Store not found");
@@ -153,11 +147,7 @@ public class RevenueService : IRevenueService
 
     public async Task<BaseTableResponse<TopSellingProductDto>> GetAgentProductRevenueAsync(long currentUserId, BaseSearchRequest<ProductRevenueSearchRequest> request)
     {
-        var repoStore = _unitOfWork.GetRepository<Store>();
-
-        var store = await repoStore.FirstOrDefaultAsync(x =>
-            x.OwnerAccountId == currentUserId &&
-            !x.IsDeleted);
+        var store = await _unitOfWork.GetOwnedStoreAsync(currentUserId);
 
         if (store is null)
         {
@@ -222,11 +212,10 @@ public class RevenueService : IRevenueService
 
     public async Task<BaseResponse<AgentDashboardResponseDto>> GetAgentDashboardAsync(long currentUserId, RevenueQueryDto request)
     {
-        var queryStore = _unitOfWork.GetRepository<Store>().Query().AsNoTracking();
         var queryOrder = _unitOfWork.GetRepository<Order>().Query().AsNoTracking();
         var queryStoreFood = _unitOfWork.GetRepository<StoreFood>().Query().AsNoTracking();
 
-        var store = await queryStore.FirstOrDefaultAsync(x => x.OwnerAccountId == currentUserId && !x.IsDeleted);
+        var store = await _unitOfWork.GetOwnedStoreAsync(currentUserId);
 
         if (store is null)
             return BaseResponse<AgentDashboardResponseDto>.Fail("Store not found");

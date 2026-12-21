@@ -93,6 +93,9 @@ public class AuthService : IAuthService
                 .Fail("Mật khẩu không đúng");
         }
 
+        if (!account.IsActive || account.IsDeleted)
+            return BaseResponse<LoginResponse>.Fail("Tài khoản đã bị khoá hoặc không còn sử dụng");
+
         return await CreateLoginResponseAsync(account);
     }
     public async Task<BaseResponse<LoginResponse>> DeviceLoginAsync(DeviceLoginRequestDto request)
@@ -217,11 +220,13 @@ public class AuthService : IAuthService
         var repoAccount = _unitOfWork.GetRepository<Account>();
 
         var account = await repoAccount
-            .FirstOrDefaultAsync(x => x.Id == userId);
+            .FirstOrDefaultAsync(x => x.Id == userId && x.IsActive && !x.IsDeleted);
 
         if (account is null)
             return BaseResponse<CurrentUserResponse>
                 .Fail("Tài khoản không tồn tại");
+
+        var access = await _unitOfWork.GetStoreAccessAsync(userId);
 
         return BaseResponse<CurrentUserResponse>
             .Success(new CurrentUserResponse
@@ -230,7 +235,10 @@ public class AuthService : IAuthService
                 RefCode = account.RefCode,
                 Username = account.Username,
                 Email = account.Email,
-                Role = account.Role
+                Role = account.Role,
+                IsStoreOwner = access?.IsOwner ?? false,
+                StoreRoleName = access?.RoleName,
+                Permissions = access?.Permissions ?? []
             });
     }
 }

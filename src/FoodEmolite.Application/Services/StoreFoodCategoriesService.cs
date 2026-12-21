@@ -49,13 +49,9 @@ public class StoreFoodCategoriesService : IStoreFoodCategoriesService
     }
     public async Task<BaseTableResponse<StoreFoodCategoryResponseDto>> SearchAsync(long currentUserId, BaseSearchRequest<StoreFoodCategorySearchRequest> request)
     {
-        var repoStore = _unitOfWork.GetRepository<Store>();
         var repoCategory = _unitOfWork.GetRepository<StoreFoodCategories>();
 
-        var store =
-            await repoStore.FirstOrDefaultAsync(x =>
-                x.OwnerAccountId == currentUserId &&
-                !x.IsDeleted);
+        var store = await _unitOfWork.GetOwnedStoreAsync(currentUserId);
 
         if (store is null)
         {
@@ -124,13 +120,9 @@ public class StoreFoodCategoriesService : IStoreFoodCategoriesService
 
     public async Task<BaseResponse<string>> CreateAsync(long currentUserId, string refCode, CreateStoreFoodCategoryRequest request)
     {
-        var repoStore = _unitOfWork.GetRepository<Store>();
         var repoCategory = _unitOfWork.GetRepository<StoreFoodCategories>();
 
-        var store =
-            await repoStore.FirstOrDefaultAsync(x =>
-                x.OwnerAccountId == currentUserId &&
-                !x.IsDeleted);
+        var store = await _unitOfWork.GetOwnedStoreAsync(currentUserId);
 
         if (store is null)
         {
@@ -171,13 +163,9 @@ public class StoreFoodCategoriesService : IStoreFoodCategoriesService
 
     public async Task<BaseResponse<string>> UpdateAsync(long currentUserId, UpdateStoreFoodCategoryRequest request)
     {
-        var repoStore = _unitOfWork.GetRepository<Store>();
         var repoCategory = _unitOfWork.GetRepository<StoreFoodCategories>();
 
-        var store =
-            await repoStore.FirstOrDefaultAsync(x =>
-                x.OwnerAccountId == currentUserId &&
-                !x.IsDeleted);
+        var store = await _unitOfWork.GetOwnedStoreAsync(currentUserId);
 
         if (store is null)
         {
@@ -219,14 +207,10 @@ public class StoreFoodCategoriesService : IStoreFoodCategoriesService
 
     public async Task<BaseResponse<string>> DeleteAsync(long currentUserId, long id)
     {
-        var repoStore = _unitOfWork.GetRepository<Store>();
         var repoCategory = _unitOfWork.GetRepository<StoreFoodCategories>();
         var repoFood = _unitOfWork.GetRepository<StoreFood>();
 
-        var store =
-            await repoStore.FirstOrDefaultAsync(x =>
-                x.OwnerAccountId == currentUserId &&
-                !x.IsDeleted);
+        var store = await _unitOfWork.GetOwnedStoreAsync(currentUserId);
 
         if (store is null)
         {

@@ -1,3 +1,4 @@
+using FoodEmolite.Application.Permissions;
 using FoodEmolite.Domain.Enums;
 using FoodEmolite.Shared.Common;
 using FoodEmolite.Application.DTOs.StoreFood;
@@ -15,6 +16,9 @@ namespace FoodEmolite.Application.Services;
 
 public class StoreFoodService : IStoreFoodService
 {
+    /// <summary>Quyền cần biết giá vốn để làm việc; nhân viên khác không thấy giá vốn.</summary>
+    private static readonly string[] CostPricePermissions = [Permission.ProductDetail, Permission.ReceiptCreate, Permission.StocktakeCreate];
+
     private readonly IUnitOfWork _unitOfWork;
     private readonly ICloudinaryService _cloudinaryService;
     private readonly IActivityLogService _activityLogService;
@@ -101,7 +105,7 @@ public class StoreFoodService : IStoreFoodService
         await repoStoreFood.AddAsync(storeFood);
         await _unitOfWork.SaveChangesAsync();
 
-        await _inventoryService.TrackAsync(storeFood, InventoryTransactionType.Initial, storeFood.Quantity, store.OwnerAccountId);
+        await _inventoryService.TrackAsync(storeFood, InventoryTransactionType.Initial, storeFood.Quantity, await GetActorIdAsync(refCode));
         await _unitOfWork.SaveChangesAsync();
 
         if (request.OptionGroups != null && request.OptionGroups.Any())
@@ -203,7 +207,7 @@ public class StoreFoodService : IStoreFoodService
         await _unitOfWork.SaveChangesAsync();
 
         foreach (var storeFood in storeFoods)
-            await _inventoryService.TrackAsync(storeFood, InventoryTransactionType.Initial, storeFood.Quantity, store.OwnerAccountId);
+            await _inventoryService.TrackAsync(storeFood, InventoryTransactionType.Initial, storeFood.Quantity, await GetActorIdAsync(refCode));
 
         await _unitOfWork.SaveChangesAsync();
 
@@ -235,7 +239,7 @@ public class StoreFoodService : IStoreFoodService
         return BaseResponse<bool>.Success(existed);
     }
 
-    public async Task<BaseResponse<string>> UpdateAsync(string refCode, long id, UpdateStoreFoodRequestDto request)
+    public async Task<BaseResponse<string>> UpdateAsync(string refCode, long id, UpdateStoreFoodRequestDto request, bool canToggle = true)
     {
         var repoStoreFood = _unitOfWork.GetRepository<StoreFood>();
         var repoOptionGroup = _unitOfWork.GetRepository<StoreFoodOptionGroup>();
@@ -256,6 +260,9 @@ public class StoreFoodService : IStoreFoodService
 
         if (!await IsCategoryOfStoreAsync(request.StoreFoodCategoryId, store.RefCode!))
             return BaseResponse<string>.Fail("Danh mục không thuộc cửa hàng");
+
+        if (!canToggle)
+            request.IsAvailable = storeFood.IsAvailable;
 
         var oldFoodName = storeFood.FoodName;
         var changes = new ChangeSummary();
@@ -312,7 +319,7 @@ public class StoreFoodService : IStoreFoodService
             var quantityChange = request.Quantity.Value - storeFood.Quantity;
             storeFood.Quantity = request.Quantity.Value;
 
-            await _inventoryService.TrackAsync(storeFood, InventoryTransactionType.Adjust, quantityChange, store.OwnerAccountId, note: "Sửa số lượng trực tiếp");
+            await _inventoryService.TrackAsync(storeFood, InventoryTransactionType.Adjust, quantityChange, await GetActorIdAsync(refCode), note: "Sửa số lượng trực tiếp");
         }
 
         storeFood.IsAvailable = request.IsAvailable;
@@ -503,6 +510,39 @@ public class StoreFoodService : IStoreFoodService
         return BaseResponse<string>.Success("Update store food successfully");
     }
 
+    public async Task<BaseResponse<string>> SetAvailabilityAsync(string refCode, long id, bool isAvailable)
+    {
+        var repoStoreFood = _unitOfWork.GetRepository<StoreFood>();
+        var store = await _unitOfWork.GetOwnedStoreByRefCodeAsync(refCode);
+
+        if (store is null)
+            return BaseResponse<string>.Fail("Store not found");
+
+        var storeFood = await repoStoreFood.FirstOrDefaultAsync(x =>
+            x.Id == id &&
+            x.StoreRefCode == store.RefCode &&
+            !x.IsDeleted);
+
+        if (storeFood is null)
+            return BaseResponse<string>.Fail("Store food not found");
+
+        var changes = new ChangeSummary().Flag("Trạng thái", storeFood.IsAvailable, isAvailable, "Đang bán", "Ngừng bán");
+
+        storeFood.IsAvailable = isAvailable;
+        storeFood.UpdatedAt = DateTimeHelper.VnNow;
+
+        repoStoreFood.Update(storeFood);
+        await _unitOfWork.SaveChangesAsync();
+
+        await _activityLogService.LogAgentActionAsync(null, refCode, "UPDATE_FOOD", changes.Describe($"Cập nhật món \"{storeFood.FoodName}\""), store.RefCode, targetType: "FOOD", targetId: storeFood.Id);
+
+        return BaseResponse<string>.Success("OK", "Đã cập nhật trạng thái món");
+    }
+
+    /// <summary>Người thao tác (chủ cửa hàng hoặc nhân viên) để ghi vào lịch sử kho.</summary>
+    private async Task<long?> GetActorIdAsync(string refCode)
+        => (await _unitOfWork.GetRepository<Account>().FirstOrDefaultAsync(x => x.RefCode == refCode))?.Id;
+
     public async Task<BaseResponse<string>> DeleteAsync(string refCode, long id)
     {
         var repoStoreFood = _unitOfWork.GetRepository<StoreFood>();
@@ -560,13 +600,12 @@ public class StoreFoodService : IStoreFoodService
     public async Task<BaseTableResponse<StoreFoodResponseDto>> GetByStoreRefCodeAsync(BaseSearchRequest<GetStoreFoodsRequest> request, long? currentUserId = null)
     {
         var requestedStoreRefCode = request.SearchParams?.StoreRefCode;
-        var isOwner = currentUserId.HasValue && await _unitOfWork.GetRepository<Store>().AnyAsync(x =>
-            x.RefCode == requestedStoreRefCode &&
-            x.OwnerAccountId == currentUserId &&
-            !x.IsDeleted);
+        var access = currentUserId.HasValue ? await _unitOfWork.GetStoreAccessAsync(currentUserId.Value) : null;
+        var isMember = access != null && access.Store.RefCode == requestedStoreRefCode;
+        var canSeeCost = isMember && access!.HasAny(CostPricePermissions);
 
-        // Cửa hàng bị admin ẩn: khách không xem được món (kể cả vào bằng link), chỉ chủ cửa hàng còn thấy.
-        if (!isOwner && !await _unitOfWork.IsStoreVisibleAsync(requestedStoreRefCode))
+        // Cửa hàng bị admin ẩn: khách không xem được món (kể cả vào bằng link), chỉ người của cửa hàng còn thấy.
+        if (!isMember && !await _unitOfWork.IsStoreVisibleAsync(requestedStoreRefCode))
             return new BaseTableResponse<StoreFoodResponseDto>
             {
                 Items = new List<StoreFoodResponseDto>(),
@@ -678,7 +717,7 @@ public class StoreFoodService : IStoreFoodService
                 : null,
             Description = food.Description,
             Price = food.Price,
-            CostPrice = isOwner ? food.CostPrice : null,
+            CostPrice = canSeeCost ? food.CostPrice : null,
             Quantity = food.Quantity,
             IsAvailable = food.IsAvailable,
             IsPayLater = food.IsPayLater,
@@ -731,10 +770,8 @@ public class StoreFoodService : IStoreFoodService
         if (storeFood is null)
             return BaseResponse<StoreFoodResponseDto>.Fail("Store food not found");
 
-        var isOwner = currentUserId.HasValue && await _unitOfWork.GetRepository<Store>().AnyAsync(x =>
-            x.RefCode == storeFood.StoreRefCode &&
-            x.OwnerAccountId == currentUserId &&
-            !x.IsDeleted);
+        var access = currentUserId.HasValue ? await _unitOfWork.GetStoreAccessAsync(currentUserId.Value) : null;
+        var canSeeCost = access != null && access.Store.RefCode == storeFood.StoreRefCode && access.HasAny(CostPricePermissions);
 
         var optionGroups = await repoOptionGroup.Query()
             .AsNoTracking()
@@ -762,7 +799,7 @@ public class StoreFoodService : IStoreFoodService
                 : null,
             Description = storeFood.Description,
             Price = storeFood.Price,
-            CostPrice = isOwner ? storeFood.CostPrice : null,
+            CostPrice = canSeeCost ? storeFood.CostPrice : null,
             Quantity = storeFood.Quantity,
             IsAvailable = storeFood.IsAvailable,
             IsPayLater = storeFood.IsPayLater,

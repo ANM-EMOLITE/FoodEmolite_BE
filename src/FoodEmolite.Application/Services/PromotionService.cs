@@ -39,10 +39,9 @@ public class PromotionService : IPromotionService
 
     public async Task<BaseTableResponse<PromotionResponseDto>> GetByStoreRefCodeAsync(long currentUserId, BaseSearchRequest<PromotionSearchRequest> request)
     {
-        var repoStore = _unitOfWork.GetRepository<Store>();
         var repoPromotion = _unitOfWork.GetRepository<Promotion>();
 
-        var store = await repoStore.FirstOrDefaultAsync(x => x.OwnerAccountId == currentUserId && !x.IsDeleted);
+        var store = await _unitOfWork.GetOwnedStoreAsync(currentUserId);
 
         if (store is null)
         {
@@ -195,10 +194,9 @@ public class PromotionService : IPromotionService
 
     public async Task<BaseResponse<string>> CreateAsync(long currentUserId, string refCode, CreatePromotionRequestDto request)
     {
-        var repoStore = _unitOfWork.GetRepository<Store>();
         var repoPromotion = _unitOfWork.GetRepository<Promotion>();
 
-        var store = await repoStore.FirstOrDefaultAsync(x => x.OwnerAccountId == currentUserId && !x.IsDeleted);
+        var store = await _unitOfWork.GetOwnedStoreAsync(currentUserId);
 
         if (store is null)
             return BaseResponse<string>.Fail("Store not found");
@@ -964,10 +962,9 @@ public class PromotionService : IPromotionService
 
     private async Task<(Store? Store, Promotion? Promotion, string? Error)> GetOwnedPromotionAsync(long currentUserId, long id)
     {
-        var repoStore = _unitOfWork.GetRepository<Store>();
         var repoPromotion = _unitOfWork.GetRepository<Promotion>();
 
-        var store = await repoStore.FirstOrDefaultAsync(x => x.OwnerAccountId == currentUserId && !x.IsDeleted);
+        var store = await _unitOfWork.GetOwnedStoreAsync(currentUserId);
 
         if (store is null)
             return (null, null, "Store not found");

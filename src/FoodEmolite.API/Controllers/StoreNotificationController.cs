@@ -1,3 +1,4 @@
+using FoodEmolite.Application.Permissions;
 using FoodEmolite.API.Filters;
 using FoodEmolite.Application.Interfaces;
 using Microsoft.AspNetCore.Authorization;
@@ -18,6 +19,7 @@ public class StoreNotificationController : BaseApiController
         _storeNotificationService = storeNotificationService;
     }
 
+    [RequirePermission(Permission.NotificationView)]
     [HttpGet]
     public async Task<IActionResult> GetMyStore([FromQuery] int page = 1, [FromQuery] int pageSize = 20, [FromQuery] bool? isRead = null, [FromQuery] int? days = null)
     {
@@ -26,6 +28,7 @@ public class StoreNotificationController : BaseApiController
         return Ok(result);
     }
 
+    [RequirePermission(Permission.NotificationView)]
     [HttpPut("{id}/read")]
     public async Task<IActionResult> MarkRead(long id)
     {
@@ -34,6 +37,7 @@ public class StoreNotificationController : BaseApiController
         return Ok(result);
     }
 
+    [RequirePermission(Permission.NotificationView)]
     [HttpGet("group")]
     public async Task<IActionResult> GetMyStoreByGroup([FromQuery] string? group = null, [FromQuery] int page = 1, [FromQuery] int pageSize = 20, [FromQuery] bool? isRead = null, [FromQuery] int? days = null)
     {
@@ -42,6 +46,7 @@ public class StoreNotificationController : BaseApiController
         return Ok(result);
     }
 
+    [RequirePermission(Permission.NotificationView)]
     [HttpPut("read-all/{group}")]
     public async Task<IActionResult> MarkGroupRead(string group)
     {
@@ -50,6 +55,7 @@ public class StoreNotificationController : BaseApiController
         return Ok(result);
     }
 
+    [RequirePermission(Permission.NotificationView)]
     [HttpPut("read-all")]
     public async Task<IActionResult> MarkAllRead()
     {

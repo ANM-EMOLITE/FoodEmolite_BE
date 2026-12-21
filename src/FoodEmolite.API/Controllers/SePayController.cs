@@ -1,3 +1,4 @@
+using FoodEmolite.Application.Permissions;
 using FoodEmolite.API.Filters;
 using FoodEmolite.Application.DTOs.SePay;
 using FoodEmolite.Application.Interfaces;
@@ -22,6 +23,7 @@ public class SePayController : BaseApiController
         _sePayService = sePayService;
     }
 
+    [RequirePermission(Permission.BankView)]
     [HttpGet("status")]
     public async Task<IActionResult> GetStatus()
         => Ok(await _sePayService.GetStatusAsync(CurrentUserId!.Value));
@@ -40,14 +42,17 @@ public class SePayController : BaseApiController
     public async Task<IActionResult> Disconnect()
         => Ok(await _sePayService.DisconnectAsync(CurrentUserId!.Value));
 
+    [RequirePermission(Permission.BankView)]
     [HttpPost("transactions/search")]
     public async Task<IActionResult> SearchTransactions([FromBody] BaseSearchRequest<SePayTransactionSearchRequest> request)
         => Ok(await _sePayService.SearchTransactionsAsync(CurrentUserId!.Value, request));
 
+    [RequirePermission(Permission.BankHandle)]
     [HttpPut("transactions/{id}/handled")]
     public async Task<IActionResult> MarkHandled(long id)
         => Ok(await _sePayService.MarkHandledAsync(CurrentUserId!.Value, id));
 
+    [RequirePermission(Permission.BankSync)]
     [HttpPost("transactions/sync")]
     public async Task<IActionResult> SyncTransactions([FromBody] SyncSePayTransactionsRequestDto request)
         => Ok(await _sePayService.SyncTransactionsAsync(CurrentUserId!.Value, request));

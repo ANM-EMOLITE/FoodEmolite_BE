@@ -119,7 +119,7 @@ public class PaymentVoucherService : IPaymentVoucherService
         if (accountId is null && customerId is null)
             return BaseResponse<string>.Fail("Không tìm thấy khách hàng");
 
-        if (accountId == currentUserId)
+        if (accountId == currentUserId || accountId == store.OwnerAccountId)
             return BaseResponse<string>.Fail("Không thể chi tiền vào ví của chính mình");
 
         var customerOrders = _unitOfWork.GetRepository<Order>().Query().AsNoTracking()

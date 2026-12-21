@@ -1,3 +1,4 @@
+using FoodEmolite.Application.Permissions;
 using FoodEmolite.API.Filters;
 using FoodEmolite.Application.DTOs.OrderLink;
 using FoodEmolite.Application.Interfaces;
@@ -20,6 +21,7 @@ public class OrderLinkController : BaseApiController
         _orderLinkService = orderLinkService;
     }
 
+    [RequirePermission(Permission.OrderLinkView)]
     [HttpPost("search")]
     public async Task<IActionResult> Search([FromBody] BaseSearchRequest<OrderLinkSearchRequest> request)
     {
@@ -28,6 +30,7 @@ public class OrderLinkController : BaseApiController
         return Ok(result);
     }
 
+    [RequirePermission(Permission.OrderLinkCreate)]
     [HttpPost]
     public async Task<IActionResult> Create([FromBody] CreateOrderLinkRequestDto request)
     {
@@ -36,6 +39,7 @@ public class OrderLinkController : BaseApiController
         return Ok(result);
     }
 
+    [RequirePermission(Permission.OrderLinkPause)]
     [HttpPut("{id}/pause")]
     public async Task<IActionResult> Pause(long id)
     {
@@ -44,6 +48,7 @@ public class OrderLinkController : BaseApiController
         return Ok(result);
     }
 
+    [RequirePermission(Permission.OrderLinkPause)]
     [HttpPut("{id}/resume")]
     public async Task<IActionResult> Resume(long id)
     {
@@ -52,6 +57,7 @@ public class OrderLinkController : BaseApiController
         return Ok(result);
     }
 
+    [RequirePermission(Permission.OrderLinkExtend)]
     [HttpPut("{id}/extend")]
     public async Task<IActionResult> Extend(long id, [FromBody] ExtendOrderLinkRequestDto request)
     {
@@ -60,6 +66,7 @@ public class OrderLinkController : BaseApiController
         return Ok(result);
     }
 
+    [RequirePermission(Permission.OrderLinkEnd)]
     [HttpPut("{id}/end")]
     public async Task<IActionResult> End(long id)
     {
@@ -68,6 +75,7 @@ public class OrderLinkController : BaseApiController
         return Ok(result);
     }
 
+    [RequirePermission(Permission.OrderLinkView)]
     [HttpGet("{id}/logs")]
     public async Task<IActionResult> GetLogs(long id)
     {

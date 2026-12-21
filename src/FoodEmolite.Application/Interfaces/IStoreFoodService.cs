@@ -12,7 +12,10 @@ public interface IStoreFoodService
 
     Task<BaseResponse<bool>> CheckProductCodeExistsAsync(string refCode, string productCode, long? excludeId);
 
-    Task<BaseResponse<string>> UpdateAsync(string refCode, long id, UpdateStoreFoodRequestDto request);
+    Task<BaseResponse<string>> UpdateAsync(string refCode, long id, UpdateStoreFoodRequestDto request, bool canToggle = true);
+
+    /// <summary>Chỉ ẩn/hiện món, không đụng thông tin khác.</summary>
+    Task<BaseResponse<string>> SetAvailabilityAsync(string refCode, long id, bool isAvailable);
 
     Task<BaseResponse<string>> DeleteAsync(string refCode, long id);
 

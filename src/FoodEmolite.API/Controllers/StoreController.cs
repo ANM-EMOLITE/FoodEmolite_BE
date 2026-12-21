@@ -1,3 +1,4 @@
+using FoodEmolite.Application.Permissions;
 using FoodEmolite.API.Filters;
 using FoodEmolite.Application.DTOs.Store;
 using FoodEmolite.Application.Interfaces;
@@ -29,6 +30,7 @@ public class StoreController : BaseApiController
     }
 
     [AgentValidation]
+    [RequirePermission(Permission.PaymentMethodUpdate)]
     [HttpPut("my/payment-methods")]
     public async Task<IActionResult> UpdateMyPaymentMethods([FromBody] UpdateStorePaymentMethodsRequestDto request)
     {

@@ -1,4 +1,5 @@
-﻿using FoodEmolite.API.Filters;
+﻿using FoodEmolite.Application.Permissions;
+using FoodEmolite.API.Filters;
 using FoodEmolite.Application.DTOs.StoreFoodCategories;
 using FoodEmolite.Application.Interfaces;
 using FoodEmolite.Shared.Entities;
@@ -28,6 +29,7 @@ public class StoreFoodCategoriesController : BaseApiController
         return Ok(result);
     }
 
+    [RequirePermission(Permission.CategoryView)]
     [HttpPost("search")]
     public async Task<IActionResult> Search([FromBody]BaseSearchRequest<StoreFoodCategorySearchRequest> request)
     {
@@ -35,6 +37,7 @@ public class StoreFoodCategoriesController : BaseApiController
         return Ok(result);
     }
 
+    [RequirePermission(Permission.CategoryCreate)]
     [HttpPost]
     public async Task<IActionResult> Create([FromBody] CreateStoreFoodCategoryRequest request)
     {
@@ -42,6 +45,7 @@ public class StoreFoodCategoriesController : BaseApiController
         return Ok(result);
     }
 
+    [RequirePermission(Permission.CategoryUpdate)]
     [HttpPut]
     public async Task<IActionResult> Update([FromBody] UpdateStoreFoodCategoryRequest request)
     {
@@ -50,6 +54,7 @@ public class StoreFoodCategoriesController : BaseApiController
         return Ok(result);
     }
 
+    [RequirePermission(Permission.CategoryDelete)]
     [HttpDelete("{id}")]
     public async Task<IActionResult> Delete(long id)
     {

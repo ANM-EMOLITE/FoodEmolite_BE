@@ -1,3 +1,4 @@
+using FoodEmolite.Application.Permissions;
 using FoodEmolite.API.Filters;
 using FoodEmolite.Application.DTOs.Loyalty;
 using FoodEmolite.Application.Interfaces;
@@ -19,36 +20,42 @@ public class LoyaltyController : BaseApiController
 
     [Authorize]
     [AgentValidation]
+    [RequirePermission(Permission.LoyaltyView)]
     [HttpGet("store/setting")]
     public async Task<IActionResult> GetSetting()
         => Ok(await _loyaltyService.GetSettingAsync(CurrentUserId!.Value));
 
     [Authorize]
     [AgentValidation]
+    [RequirePermission(Permission.LoyaltySetting)]
     [HttpPut("store/setting")]
     public async Task<IActionResult> UpdateSetting([FromBody] LoyaltySettingDto request)
         => Ok(await _loyaltyService.UpdateSettingAsync(CurrentUserId!.Value, request));
 
     [Authorize]
     [AgentValidation]
+    [RequirePermission(Permission.LoyaltyView)]
     [HttpGet("store/rewards")]
     public async Task<IActionResult> GetRewards()
         => Ok(await _loyaltyService.GetRewardsAsync(CurrentUserId!.Value));
 
     [Authorize]
     [AgentValidation]
+    [RequirePermission(Permission.LoyaltyCreate)]
     [HttpPost("store/rewards")]
     public async Task<IActionResult> CreateReward([FromBody] SaveLoyaltyRewardRequestDto request)
         => Ok(await _loyaltyService.SaveRewardAsync(CurrentUserId!.Value, null, request));
 
     [Authorize]
     [AgentValidation]
+    [RequirePermission(Permission.LoyaltyUpdate)]
     [HttpPut("store/rewards/{id}")]
     public async Task<IActionResult> UpdateReward(long id, [FromBody] SaveLoyaltyRewardRequestDto request)
         => Ok(await _loyaltyService.SaveRewardAsync(CurrentUserId!.Value, id, request));
 
     [Authorize]
     [AgentValidation]
+    [RequirePermission(Permission.LoyaltyDelete)]
     [HttpDelete("store/rewards/{id}")]
     public async Task<IActionResult> DeleteReward(long id)
         => Ok(await _loyaltyService.DeleteRewardAsync(CurrentUserId!.Value, id));

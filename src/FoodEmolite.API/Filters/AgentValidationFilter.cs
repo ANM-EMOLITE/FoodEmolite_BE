@@ -1,3 +1,5 @@
+using FoodEmolite.Application.Helpers;
+using FoodEmolite.Application.Permissions;
 using FoodEmolite.Domain.Entities;
 using FoodEmolite.Domain.Interfaces;
 using FoodEmolite.Shared.Responses;
@@ -23,6 +25,7 @@ public static class AgentValidationCode
     public const string StoreNotFound = "STORE_NOT_FOUND";
     public const string StoreNotApproved = "STORE_NOT_APPROVED";
     public const string StoreHidden = "STORE_HIDDEN";
+    public const string PermissionDenied = "PERMISSION_DENIED";
 }
 
 public class AgentValidationFilter : IAsyncActionFilter
@@ -42,7 +45,7 @@ public class AgentValidationFilter : IAsyncActionFilter
             return;
         }
 
-        var error = await ValidateAsync(context.HttpContext.User);
+        var error = await ValidateAsync(context);
 
         if (error is not null)
         {
@@ -61,10 +64,10 @@ public class AgentValidationFilter : IAsyncActionFilter
         await next();
     }
 
-    private async Task<(int StatusCode, string Code, string Message)?> ValidateAsync(ClaimsPrincipal user)
+    private async Task<(int StatusCode, string Code, string Message)?> ValidateAsync(ActionExecutingContext context)
     {
+        var user = context.HttpContext.User;
         var queryAccount = _unitOfWork.GetRepository<Account>().Query().AsNoTracking();
-        var queryStore = _unitOfWork.GetRepository<Store>().Query().AsNoTracking();
 
         if (user.Identity?.IsAuthenticated != true
             || !long.TryParse(user.FindFirstValue(ClaimTypes.NameIdentifier), out var accountId))
@@ -79,19 +82,24 @@ public class AgentValidationFilter : IAsyncActionFilter
         if (!accountValid)
             return (StatusCodes.Status401Unauthorized, AgentValidationCode.Unauthorized, "Tài khoản không tồn tại hoặc đã bị khoá");
 
-        var store = await queryStore
-            .Where(x => x.OwnerAccountId == accountId && !x.IsDeleted)
-            .Select(x => new { x.IsApproved, x.IsActive })
-            .FirstOrDefaultAsync();
+        var access = await _unitOfWork.GetStoreAccessAsync(accountId);
 
-        if (store is null)
+        if (access is null)
             return (StatusCodes.Status403Forbidden, AgentValidationCode.StoreNotFound, "Bạn chưa có thông tin cửa hàng");
 
-        if (!store.IsApproved)
+        if (!access.Store.IsApproved)
             return (StatusCodes.Status403Forbidden, AgentValidationCode.StoreNotApproved, "Cửa hàng của bạn chưa được duyệt");
 
-        if (!store.IsActive)
+        if (!access.Store.IsActive)
             return (StatusCodes.Status403Forbidden, AgentValidationCode.StoreHidden, "Cửa hàng của bạn đang bị tạm ẩn");
+
+        // Không gắn RequirePermission = chỉ dành cho chủ cửa hàng.
+        var required = context.ActionDescriptor.EndpointMetadata.OfType<RequirePermissionAttribute>().LastOrDefault();
+
+        if (!access.HasAny(required?.Codes ?? []))
+            return (StatusCodes.Status403Forbidden, AgentValidationCode.PermissionDenied, "Bạn không có quyền thực hiện chức năng này");
+
+        context.HttpContext.Items[typeof(StoreAccess)] = access;
 
         return null;
     }

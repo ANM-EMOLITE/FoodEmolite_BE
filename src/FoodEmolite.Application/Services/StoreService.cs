@@ -45,7 +45,7 @@ public class StoreService : IStoreService
 
     public async Task<BaseResponse<string>> RequestReopenAsync(long currentUserId, StoreReopenRequestDto request)
     {
-        var store = await _unitOfWork.GetOwnedStoreAsync(currentUserId);
+        var store = await _unitOfWork.GetStoreOfOwnerAsync(currentUserId);
 
         if (store is null)
             return BaseResponse<string>.Fail("Không tìm thấy cửa hàng");
@@ -348,12 +348,12 @@ public class StoreService : IStoreService
         if (!request.AllowCash && !request.AllowBankTransfer)
             return BaseResponse<string>.Fail("Phải bật ít nhất một phương thức thanh toán");
 
-        var store = await repoStore.FirstOrDefaultAsync(x => x.OwnerAccountId == currentUserId && !x.IsDeleted);
+        var store = await _unitOfWork.GetOwnedStoreAsync(currentUserId);
 
         if (store is null)
             return BaseResponse<string>.Fail("Store not found");
 
-        if (request.AllowBankTransfer && !await queryBankAccount.AnyAsync(x => x.AccountId == currentUserId && x.IsActive))
+        if (request.AllowBankTransfer && !await queryBankAccount.AnyAsync(x => x.AccountId == store.OwnerAccountId && x.IsActive))
             return BaseResponse<string>.Fail("Cửa hàng chưa có tài khoản ngân hàng, hãy thêm tài khoản trước khi bật chuyển khoản");
 
         store.AllowCash = request.AllowCash;

@@ -1,3 +1,4 @@
+using FoodEmolite.Application.Permissions;
 using FoodEmolite.API.Filters;
 using FoodEmolite.Application.DTOs.Review;
 using FoodEmolite.Application.Interfaces;
@@ -44,18 +45,21 @@ public class OrderReviewController : BaseApiController
 
     [Authorize]
     [AgentValidation]
+    [RequirePermission(Permission.ReviewView)]
     [HttpPost("store/search")]
     public async Task<IActionResult> Search([FromBody] BaseSearchRequest<OrderReviewSearchRequest> request)
         => Ok(await _orderReviewService.SearchForAgentAsync(CurrentUserId!.Value, request));
 
     [Authorize]
     [AgentValidation]
+    [RequirePermission(Permission.ReviewView)]
     [HttpGet("store/summary")]
     public async Task<IActionResult> Summary()
         => Ok(await _orderReviewService.GetAgentSummaryAsync(CurrentUserId!.Value));
 
     [Authorize]
     [AgentValidation]
+    [RequirePermission(Permission.ReviewView, Permission.OrderDetail)]
     [HttpGet("store/order/{orderId}")]
     public async Task<IActionResult> GetByOrder(long orderId)
         => Ok(await _orderReviewService.GetAgentByOrderAsync(CurrentUserId!.Value, orderId));

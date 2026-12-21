@@ -1,3 +1,5 @@
+using FoodEmolite.Application.Permissions;
+using FoodEmolite.Application.Helpers;
 using FoodEmolite.Domain.Enums;
 using FoodEmolite.Shared.Common;
 using FoodEmolite.Application.DTOs.Profile;
@@ -33,8 +35,6 @@ public class ProfileService : IProfileService
         var repoAccount = _unitOfWork.GetRepository<Account>();
         var repoProfile = _unitOfWork.GetRepository<AccountProfile>();
         var repoBank = _unitOfWork.GetRepository<BankAccount>();
-        var repoStore = _unitOfWork.GetRepository<Store>();
-
         var account = await repoAccount.FirstOrDefaultAsync(x =>
             x.Id == currentUserId &&
             !x.IsDeleted);
@@ -45,19 +45,23 @@ public class ProfileService : IProfileService
         var profile = await repoProfile.FirstOrDefaultAsync(x =>
             x.AccountId == currentUserId);
 
+        var access = await _unitOfWork.GetStoreAccessAsync(currentUserId);
+        var store = access?.Store;
+
+        // Nhân viên được xem phương thức thanh toán thì thấy tài khoản nhận tiền của cửa hàng.
+        var bankOwnerId = access is { IsOwner: false } && access.HasAny(Permission.PaymentMethodView)
+            ? store!.OwnerAccountId
+            : currentUserId;
+
         var bankAccounts = await repoBank
             .Query()
             .AsNoTracking()
             .Where(x =>
-                x.AccountId == currentUserId &&
+                x.AccountId == bankOwnerId &&
                 x.IsActive)
             .OrderByDescending(x => x.IsDefault)
             .ThenBy(x => x.CreatedAt)
             .ToListAsync();
-
-        var store = await repoStore.FirstOrDefaultAsync(x =>
-            x.OwnerAccountId == currentUserId &&
-            !x.IsDeleted);
 
         return BaseResponse<MyProfileResponseDto>.Success(
             new MyProfileResponseDto

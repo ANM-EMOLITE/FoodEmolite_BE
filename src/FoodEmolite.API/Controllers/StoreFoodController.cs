@@ -1,4 +1,5 @@
-﻿using FoodEmolite.API.Filters;
+﻿using FoodEmolite.Application.Permissions;
+using FoodEmolite.API.Filters;
 using FoodEmolite.Application.DTOs.StoreFood;
 using FoodEmolite.Application.Interfaces;
 using FoodEmolite.Shared.Entities;
@@ -20,6 +21,7 @@ public class StoreFoodController : BaseApiController
         _storeFoodService = storeFoodService;
     }
 
+    [RequirePermission(Permission.ProductCreate)]
     [HttpPost]
     public async Task<IActionResult> Create(CreateStoreFoodRequestDto request)
     {
@@ -27,6 +29,7 @@ public class StoreFoodController : BaseApiController
         return Ok(result);
     }
 
+    [RequirePermission(Permission.ProductCreate, Permission.ProductUpdate)]
     [HttpGet("check-product-code")]
     public async Task<IActionResult> CheckProductCode([FromQuery] string productCode, [FromQuery] long? excludeId)
     {
@@ -34,6 +37,7 @@ public class StoreFoodController : BaseApiController
         return Ok(result);
     }
 
+    [RequirePermission(Permission.ProductCreate)]
     [HttpPost("bulk")]
     public async Task<IActionResult> CreateBulk([FromBody] CreateBulkStoreFoodRequestDto request)
     {
@@ -41,13 +45,17 @@ public class StoreFoodController : BaseApiController
         return Ok(result);
     }
 
+    [RequirePermission(Permission.ProductUpdate, Permission.ProductToggle)]
     [HttpPut("{id}")]
     public async Task<IActionResult> Update(long id, UpdateStoreFoodRequestDto request)
     {
-        var result = await _storeFoodService.UpdateAsync(CurrentUserRefCode, id, request);
+        var result = HasPermission(Permission.ProductUpdate)
+            ? await _storeFoodService.UpdateAsync(CurrentUserRefCode, id, request, HasPermission(Permission.ProductToggle))
+            : await _storeFoodService.SetAvailabilityAsync(CurrentUserRefCode, id, request.IsAvailable);
         return Ok(result);
     }
 
+    [RequirePermission(Permission.ProductDelete)]
     [HttpDelete("{id}")]
     public async Task<IActionResult> Delete(long id)
     {

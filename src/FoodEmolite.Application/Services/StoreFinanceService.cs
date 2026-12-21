@@ -186,6 +186,12 @@ public class StoreFinanceService : IStoreFinanceService
                 o.StoreRefCode, "ORDER", o.Id);
     }
 
+    public Task<bool> HasOpenCustomerDebtAsync(long orderId)
+        => _unitOfWork.GetRepository<OrderDebt>().AnyAsync(x =>
+            x.OrderId == orderId &&
+            x.Type == OrderDebtType.CustomerOwes &&
+            x.Status == OrderDebtStatus.Open);
+
     public async Task<BaseResponse<StoreBalanceSummaryDto>> GetMyBalanceAsync(long currentUserId)
     {
         var store = await _unitOfWork.GetOwnedStoreAsync(currentUserId);

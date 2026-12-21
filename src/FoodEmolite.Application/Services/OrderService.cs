@@ -1,3 +1,4 @@
+using FoodEmolite.Application.Permissions;
 using FoodEmolite.Application.DTOs.Email;
 using FoodEmolite.Application.DTOs.Loyalty;
 using FoodEmolite.Application.DTOs.Notification;
@@ -88,6 +89,10 @@ public class OrderService : IOrderService
         if (!AllowedPaymentMethods.Contains(request.PaymentMethod))
             return BaseResponse<CreateOrderResponseDto>.Fail("Invalid PaymentMethod");
 
+        // Token còn hạn nhưng tài khoản đã bị khoá hoặc xoá (VD: nhân viên đã nghỉ) thì không đặt được đơn.
+        if (!await _unitOfWork.GetRepository<Account>().AnyAsync(x => x.Id == currentUserId && x.IsActive && !x.IsDeleted))
+            return BaseResponse<CreateOrderResponseDto>.Fail("Tài khoản không tồn tại hoặc đã bị khoá");
+
         var store = await repoStore.FirstOrDefaultAsync(x =>
             x.RefCode == request.StoreRefCode &&
             x.IsActive &&
@@ -101,13 +106,15 @@ public class OrderService : IOrderService
         if (orderLinkError != null)
             return BaseResponse<CreateOrderResponseDto>.Fail(orderLinkError);
 
-        // Chủ cửa hàng tự tạo đơn (bán tại quầy / POS): đơn đứng tên chủ cửa hàng, log ghi là chủ cửa hàng tạo đơn.
-        var isStoreOwner = store.OwnerAccountId == currentUserId;
+        // Chủ cửa hàng hoặc nhân viên có quyền bán tại quầy (POS): đơn đứng tên chủ cửa hàng, người tạo là người đang bán.
+        var access = await _unitOfWork.GetStoreAccessAsync(currentUserId);
+        var isCounterSale = access?.Store.Id == store.Id && access.HasAny(Permission.PosSell);
+        var customerAccountId = isCounterSale ? store.OwnerAccountId ?? currentUserId : currentUserId;
 
-        // Chủ cửa hàng tạo ở POS = đơn tại quầy; user đăng nhập đặt = đơn giao hàng, bắt buộc có địa chỉ.
+        // Cửa hàng tạo ở POS = đơn tại quầy; user đăng nhập đặt = đơn giao hàng, bắt buộc có địa chỉ.
         DeliveryAddress? deliveryAddress = null;
 
-        if (!isStoreOwner)
+        if (!isCounterSale)
         {
             var (address, addressError) = ResolveDeliveryAddress(request);
 
@@ -157,7 +164,7 @@ public class OrderService : IOrderService
             return BaseResponse<CreateOrderResponseDto>.Fail(promoCodeError ?? "Không tải được thông tin khuyến mãi");
 
         var (storeWideDiscountOverrides, storeWideDiscountError) = await ValidateSelectedStoreWideDiscountsAsync(
-            promotionContext, request.SelectedStoreWideDiscounts, foods, currentUserId, null, bypassCustomerLimit: isStoreOwner);
+            promotionContext, request.SelectedStoreWideDiscounts, foods, customerAccountId, null, bypassCustomerLimit: isCounterSale);
 
         if (storeWideDiscountError != null)
             return BaseResponse<CreateOrderResponseDto>.Fail(storeWideDiscountError);
@@ -213,7 +220,7 @@ public class OrderService : IOrderService
         }
 
         var (loyaltyVoucher, loyaltyDiscount, loyaltyError) = await _loyaltyService.ClaimVoucherAsync(
-            request.LoyaltyVoucherId, store.RefCode!, currentUserId, null, loyaltyLines, totalAmount);
+            request.LoyaltyVoucherId, store.RefCode!, customerAccountId, null, loyaltyLines, totalAmount);
 
         if (loyaltyError != null)
             return BaseResponse<CreateOrderResponseDto>.Fail(loyaltyError);
@@ -222,7 +229,7 @@ public class OrderService : IOrderService
 
         var payByWallet = !isPayLater && request.PaymentMethod == "WALLET";
 
-        if (payByWallet && isStoreOwner)
+        if (payByWallet && isCounterSale)
             return BaseResponse<CreateOrderResponseDto>.Fail("Đơn tại quầy không hỗ trợ thanh toán bằng ví");
 
         var (walletTransactionId, walletError) = payByWallet
@@ -251,7 +258,7 @@ public class OrderService : IOrderService
         {
             OrderCode = GenerateOrderCode(),
             RefCode = refCode,
-            CustomerAccountId = currentUserId,
+            CustomerAccountId = customerAccountId,
             StoreRefCode = request.StoreRefCode,
             OrderLinkId = orderLinkId,
             TotalAmount = totalAmount,
@@ -260,7 +267,7 @@ public class OrderService : IOrderService
             OrderStatus = (totalAmount <= 0 && !isPayLater) || payByWallet ? OrderStatus.Paid : OrderStatus.Unpaid,
             PaymentMethod = isPayLater ? "CASH" : request.PaymentMethod,
             Note = request.Note,
-            OrderSource = isStoreOwner ? OrderSource.Pos : OrderSource.WebUser,
+            OrderSource = isCounterSale ? OrderSource.Pos : OrderSource.WebUser,
             OrderType = OrderType.DineIn,
             CreatedAt = DateTimeHelper.VnNow,
             CreatedBy = currentUserId
@@ -322,20 +329,20 @@ public class OrderService : IOrderService
         await BroadcastFoodQuantitiesAsync(request.StoreRefCode, foods.Concat(giftFoods));
         await _loyaltyService.SyncOrderAsync(order);
 
-        await SavePromotionRedemptionsAsync(request.SelectedStoreWideDiscounts, promotionContext, order.Id, currentUserId, null);
+        await SavePromotionRedemptionsAsync(request.SelectedStoreWideDiscounts, promotionContext, order.Id, customerAccountId, null);
 
         var actorDisplayName = await GetCustomerDisplayNameAsync(currentUserId);
 
         await BroadcastNewOrderAsync(order, actorDisplayName);
 
-        if (isStoreOwner)
+        if (isCounterSale)
         {
             await _activityLogService.LogAsync(
                 "Agent",
                 currentUserId,
                 actorDisplayName,
                 "CREATE_ORDER",
-                $"Chủ cửa hàng tạo đơn hàng \"{order.OrderCode}\" tại quầy (POS), tổng tiền {order.TotalAmount:N0}đ",
+                $"{(access!.IsOwner ? "Chủ cửa hàng" : "Nhân viên")} tạo đơn hàng \"{order.OrderCode}\" tại quầy (POS), tổng tiền {order.TotalAmount:N0}đ",
                 store.RefCode, targetType: "ORDER", targetId: order.Id);
         }
         else
@@ -854,7 +861,6 @@ public class OrderService : IOrderService
 
     public async Task<BaseResponse<OrderResponseDto>> GetDetailByStoreAsync(long id, long currentUserId)
     {
-        var repoStore = _unitOfWork.GetRepository<Store>();
         var repoOrder = _unitOfWork.GetRepository<Order>();
         var repoOrderItem = _unitOfWork.GetRepository<OrderItem>();
         var repoFood = _unitOfWork.GetRepository<StoreFood>();
@@ -862,7 +868,7 @@ public class OrderService : IOrderService
         var repoAccountProfile = _unitOfWork.GetRepository<AccountProfile>();
         var repoCustomer = _unitOfWork.GetRepository<Customer>();
 
-        var store = await repoStore.FirstOrDefaultAsync(x => x.OwnerAccountId == currentUserId && !x.IsDeleted);
+        var store = await _unitOfWork.GetOwnedStoreAsync(currentUserId);
 
         if (store is null)
             return BaseResponse<OrderResponseDto>.Fail("Store not found");
@@ -1612,7 +1618,7 @@ public class OrderService : IOrderService
 
         var target = await FindChargeTargetAsync(customerRefCode, isGuest);
 
-        if (target.Wallet is null || target.AccountId == currentUserId)
+        if (target.Wallet is null || target.AccountId == store.OwnerAccountId)
             return BaseResponse<WalletChargeInfoDto>.Success(new WalletChargeInfoDto());
 
         var remaining = Math.Max(0, await _storeFinanceService.GetWalletRemainingAsync(target.Wallet.Id, store.RefCode, target.AccountId, target.CustomerId));
@@ -1677,7 +1683,7 @@ public class OrderService : IOrderService
 
         var target = await FindChargeTargetAsync(customerRefCode, isGuest);
 
-        if (target.Wallet is null || target.AccountId == currentUserId)
+        if (target.Wallet is null || target.AccountId == store.OwnerAccountId)
             return BaseResponse<string>.Fail("Khách hàng chưa có ví");
 
         if (!await LockOrderAsync(order))

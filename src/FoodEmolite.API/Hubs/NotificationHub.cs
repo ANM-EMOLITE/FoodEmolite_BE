@@ -1,3 +1,5 @@
+using FoodEmolite.Application.Helpers;
+using FoodEmolite.Application.Permissions;
 using FoodEmolite.Domain.Entities;
 using FoodEmolite.Domain.Interfaces;
 using Microsoft.AspNetCore.Authorization;
@@ -43,8 +45,8 @@ public class NotificationHub : Hub
     }
 
     /// <summary>
-    /// Group riêng cho đại lý (chủ store) — nhận cả sự kiện đơn hàng mới lẫn giá/tồn kho.
-    /// Yêu cầu JWT hợp lệ và phải là chủ sở hữu store.
+    /// Group riêng cho người của cửa hàng (chủ store, nhân viên) — nhận cả sự kiện đơn hàng mới lẫn giá/tồn kho.
+    /// Yêu cầu JWT hợp lệ và phải là chủ hoặc nhân viên của store.
     /// </summary>
     [Authorize]
     public async Task JoinStoreGroup(string storeRefCode)
@@ -57,16 +59,17 @@ public class NotificationHub : Hub
         if (string.IsNullOrEmpty(userIdValue) || !long.TryParse(userIdValue, out var userId))
             return;
 
-        var repoStore = _unitOfWork.GetRepository<Store>();
+        var access = await _unitOfWork.GetStoreAccessAsync(userId);
 
-        var isOwner = await repoStore
-            .Query()
-            .AnyAsync(x => x.RefCode == storeRefCode && x.OwnerAccountId == userId && !x.IsDeleted);
-
-        if (!isOwner)
+        if (access is null || access.Store.RefCode != storeRefCode)
             return;
 
-        await Groups.AddToGroupAsync(Context.ConnectionId, StoreGroupName(storeRefCode));
+        // Nhóm của cửa hàng có thông tin đơn hàng: nhân viên không được xem đơn/thông báo chỉ nhận giá, tồn kho, khuyến mãi.
+        var group = access.HasAny(Permission.OrderView, Permission.NotificationView, Permission.DashboardView, Permission.PosSell)
+            ? StoreGroupName(storeRefCode)
+            : PublicStoreGroupName(storeRefCode);
+
+        await Groups.AddToGroupAsync(Context.ConnectionId, group);
     }
 
     [Authorize]
@@ -76,6 +79,7 @@ public class NotificationHub : Hub
             return;
 
         await Groups.RemoveFromGroupAsync(Context.ConnectionId, StoreGroupName(storeRefCode));
+        await Groups.RemoveFromGroupAsync(Context.ConnectionId, PublicStoreGroupName(storeRefCode));
     }
 
     /// <summary>

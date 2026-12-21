@@ -26,6 +26,8 @@ public interface IStoreFinanceService
     /// <summary>Quét đơn quá 24h vẫn chưa thanh toán → mở nợ "Khách phải trả".</summary>
     Task OpenOverdueCustomerDebtsAsync();
 
+    Task<bool> HasOpenCustomerDebtAsync(long orderId);
+
     Task<BaseResponse<StoreBalanceSummaryDto>> GetMyBalanceAsync(long currentUserId);
 
     Task<BaseTableResponse<StoreBalanceTransactionDto>> SearchMyBalanceTransactionsAsync(long currentUserId, BaseSearchRequest<StoreBalanceTransactionSearchRequest> request);

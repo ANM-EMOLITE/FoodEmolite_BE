@@ -1,3 +1,5 @@
+using FoodEmolite.Shared.Responses;
+using FoodEmolite.Application.Permissions;
 using FoodEmolite.API.Filters;
 using FoodEmolite.Shared.Common;
 using FoodEmolite.Application.DTOs.Order;
@@ -14,10 +16,12 @@ namespace FoodEmolite.API.Controllers;
 public class OrderController : BaseApiController
 {
     private readonly IOrderService _orderService;
+    private readonly IStoreFinanceService _storeFinanceService;
 
-    public OrderController(IOrderService orderService)
+    public OrderController(IOrderService orderService, IStoreFinanceService storeFinanceService)
     {
         _orderService = orderService;
+        _storeFinanceService = storeFinanceService;
     }
 
     [Transactional]
@@ -98,6 +102,7 @@ public class OrderController : BaseApiController
 
     /// <summary>Chi tiết đơn hàng cho đại lý — lọc theo cửa hàng của đại lý (không phải theo khách hàng đặt đơn).</summary>
     [AgentValidation]
+    [RequirePermission(Permission.OrderDetail)]
     [HttpGet("{id}/store")]
     public async Task<IActionResult> GetDetailByStore(long id)
     {
@@ -107,6 +112,7 @@ public class OrderController : BaseApiController
     }
 
     [AgentValidation]
+    [RequirePermission(Permission.OrderView, Permission.CustomerDetail, Permission.OrderReportView)]
     [HttpPost("store/search")]
     public async Task<IActionResult> GetByStoreRefCode([FromBody] BaseSearchRequest<OrderSearchRequest> request)
     {
@@ -116,9 +122,13 @@ public class OrderController : BaseApiController
 
     [AgentValidation]
     [Transactional]
+    [RequirePermission(Permission.OrderConfirmPayment, Permission.DebtResolve)]
     [HttpPut("{id}/payment-status")]
     public async Task<IActionResult> UpdatePaymentStatus(long id, [FromBody] UpdatePaymentStatusRequestDto request)
     {
+        // Chỉ có quyền xử lý ghi nợ: chỉ xác nhận được đơn khách đang nợ.
+        if (!HasPermission(Permission.OrderConfirmPayment) && !await _storeFinanceService.HasOpenCustomerDebtAsync(id))
+            return Ok(BaseResponse<string>.Fail("Bạn không có quyền xác nhận thanh toán đơn hàng này"));
 
         var response = await _orderService.UpdatePaymentStatusAsync(
             id,
@@ -132,6 +142,7 @@ public class OrderController : BaseApiController
 
     [AgentValidation]
     [Transactional]
+    [RequirePermission(Permission.OrderPrice)]
     [HttpPut("{id}/pay-later-price")]
     public async Task<IActionResult> UpdatePayLaterPrice(long id, [FromBody] UpdatePayLaterPriceRequestDto request)
     {
@@ -140,6 +151,7 @@ public class OrderController : BaseApiController
     }
 
     [AgentValidation]
+    [RequirePermission(Permission.OrderCancel)]
     [HttpGet("{id}/cancel-impact")]
     public async Task<IActionResult> GetCancelImpact(long id)
     {
@@ -149,6 +161,7 @@ public class OrderController : BaseApiController
 
     [AgentValidation]
     [Transactional]
+    [RequirePermission(Permission.OrderCancel)]
     [HttpPut("{id}/cancel")]
     public async Task<IActionResult> CancelOrders(long id, [FromQuery] bool refundToWallet = false, [FromQuery] string? reason = null)
     {

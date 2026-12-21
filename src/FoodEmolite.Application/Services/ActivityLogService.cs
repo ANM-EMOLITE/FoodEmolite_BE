@@ -1,3 +1,4 @@
+using FoodEmolite.Application.Helpers;
 using FoodEmolite.Shared.Common;
 using FoodEmolite.Application.DTOs.ActivityLog;
 using FoodEmolite.Application.Interfaces;
@@ -71,9 +72,7 @@ public class ActivityLogService : IActivityLogService
 
     public async Task<BaseTableResponse<ActivityLogResponseDto>> SearchAuditLogAsync(long agentAccountId, BaseSearchRequest<ActivityLogSearchRequest> request)
     {
-        var repoStore = _unitOfWork.GetRepository<Store>();
-
-        var store = await repoStore.FirstOrDefaultAsync(x => x.OwnerAccountId == agentAccountId && !x.IsDeleted);
+        var store = await _unitOfWork.GetOwnedStoreAsync(agentAccountId);
 
         if (store is null || string.IsNullOrWhiteSpace(store.RefCode))
         {

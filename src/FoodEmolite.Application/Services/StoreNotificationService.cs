@@ -1,3 +1,4 @@
+using FoodEmolite.Application.Helpers;
 using FoodEmolite.Application.DTOs.Notification;
 using FoodEmolite.Shared.Common;
 using FoodEmolite.Application.Interfaces;
@@ -278,8 +279,7 @@ public class StoreNotificationService : IStoreNotificationService
 
     private async Task<string?> GetOwnedStoreRefCodeAsync(long currentUserId)
     {
-        var store = await _unitOfWork.GetRepository<Store>()
-            .FirstOrDefaultAsync(x => x.OwnerAccountId == currentUserId && !x.IsDeleted);
+        var store = await _unitOfWork.GetOwnedStoreAsync(currentUserId);
 
         return string.IsNullOrWhiteSpace(store?.RefCode) ? null : store.RefCode;
     }
